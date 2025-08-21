@@ -13,9 +13,15 @@ rand.workspace = true
 ed25519-dalek.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+anyhow = { workspace = true }
+uuid = { version = "1.0", features = ["v4"] }
+fastrand = { version = "2.0" }
 
 [dev-dependencies]
 tokio = { workspace = true }
+
+[dependencies.tokio]
+workspace = true
 
 [[bin]]
 name = "type_parsing_example"
@@ -24,3 +30,7 @@ path = "src/type_parsing_example.rs"
 [[bin]]
 name = "view_function_example"
 path = "src/main.rs"
+
+[[bin]]
+name = "transaction_builder_demo"
+path = "src/transaction_builder_demo.rs"

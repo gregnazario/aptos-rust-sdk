@@ -14,6 +14,14 @@ xclippy = [
 ]
 x = "run --package aptos-cargo-cli --bin aptos-cargo-cli --"
 
+# Documentation aliases
+docs = "doc --package aptos-rust-sdk --package aptos-rust-sdk-types --package aptos-crypto --package aptos-crypto-derive --no-deps --open"
+docs-all = "doc --package aptos-rust-sdk --package aptos-rust-sdk-types --package aptos-crypto --package aptos-crypto-derive --open"
+docs-build = "doc --package aptos-rust-sdk --package aptos-rust-sdk-types --package aptos-crypto --package aptos-crypto-derive --no-deps"
+docs-build-all = "doc --package aptos-rust-sdk --package aptos-rust-sdk-types --package aptos-crypto --package aptos-crypto-derive"
+docs-serve = "doc --package aptos-rust-sdk --package aptos-rust-sdk-types --package aptos-crypto --package aptos-crypto-derive --no-deps --open --document-private-items"
+docs-serve-all = "doc --package aptos-rust-sdk --package aptos-rust-sdk-types --package aptos-crypto --package aptos-crypto-derive --open --document-private-items"
+
 [build]
 rustflags = ["--cfg", "tokio_unstable", "-C", "force-frame-pointers=yes", "-C", "force-unwind-tables=yes"]
 

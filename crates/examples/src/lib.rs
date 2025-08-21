@@ -1,4 +1,49 @@
+//! Comprehensive examples for the Aptos Rust SDK
+//! 
+//! This crate provides a complete set of examples demonstrating all features
+//! of the Aptos Rust SDK, including account management, transaction building,
+//! batch processing, error handling, and client operations.
+//!
+//! # Examples Overview
+//!
+//! - [`account_creation_example`] - Demonstrates secure account creation and management
+//! - [`account_management_example`] - Shows advanced account operations and validation
+//! - [`transaction_builder_demo`] - Comprehensive transaction building patterns
+//! - [`multi_account_transaction_example`] - Multi-account transaction coordination
+//! - [`batch_transaction_example`] - High-performance batch transaction processing
+//! - [`error_handling_example`] - Comprehensive error handling and recovery strategies
+//! - [`view_function_example`] - View function calls and query operations
+//!
+//! # Getting Started
+//!
+//! Each example module is self-contained and can be run independently to learn
+//! specific aspects of the SDK. Start with the account creation example to understand
+//! the basics, then progress through transaction building and more advanced topics.
+//!
+//! # Running Examples
+//!
+//! ```bash
+//! cargo run --example account_creation
+//! cargo run --example transaction_builder
+//! cargo run --example batch_processing
+//! ```
+//!
+//! # Features Demonstrated
+//!
+//! - **Security**: Secure key generation, validation, and storage patterns
+//! - **Error Handling**: Comprehensive error types with recovery suggestions
+//! - **Performance**: Optimized batch processing and concurrent operations
+//! - **Validation**: Input validation for all parameters and operations
+//! - **Recovery**: Automatic retry logic and circuit breaker patterns
+//! - **Testing**: Integration tests and property-based testing examples
+
 pub mod view_function_example;
+pub mod account_management_example;
+pub mod account_creation_example;
+pub mod multi_account_transaction_example;
+pub mod batch_transaction_example;
+pub mod error_handling_example;
+pub mod transaction_builder_demo;
 
 #[cfg(test)]
 mod tests {

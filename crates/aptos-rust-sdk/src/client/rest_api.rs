@@ -2,6 +2,15 @@ use crate::client::builder::AptosClientBuilder;
 use crate::client::config::AptosNetwork;
 use crate::client::response::{FullnodeResponse, ParsableResponse};
 use aptos_rust_sdk_types::api_types::account::AccountResource;
+use aptos_rust_sdk_types::api_types::account_data::{
+    AccountInfo, AccountModule, AccountEvent, AccountTransaction, 
+    AccountBalances, AccountSummary, CreateAccountRequest, CreateAccountResponse,
+    EventFilterParams, TransactionHistoryParams
+};
+use aptos_rust_sdk_types::api_types::batch::{
+    BatchTransactionRequest, BatchTransactionResponse, BatchStatusRequest, 
+    BatchStatusResponse, BatchConfig
+};
 use aptos_rust_sdk_types::api_types::transaction::SignedTransaction;
 use aptos_rust_sdk_types::api_types::view::ViewRequest;
 use aptos_rust_sdk_types::mime_types::{
@@ -147,6 +156,391 @@ impl AptosFullnodeClient {
 
         let parsable_response = ParsableResponse(response);
         parsable_response.parse_response().await
+    }
+
+    // ===========================
+    // Enhanced Account Operations
+    // ===========================
+
+    /// Get comprehensive account information
+    pub async fn get_account_info(
+        &self,
+        address: &str,
+    ) -> AptosResult<FullnodeResponse<AccountInfo>> {
+        let url = self.build_rest_path(&format!("v1/accounts/{}", address))?;
+        self.rest_get(url).await
+    }
+
+    /// Get account modules (Move bytecode)
+    pub async fn get_account_modules(
+        &self,
+        address: &str,
+    ) -> AptosResult<FullnodeResponse<Vec<AccountModule>>> {
+        let url = self.build_rest_path(&format!("v1/accounts/{}/modules", address))?;
+        self.rest_get(url).await
+    }
+
+    /// Get a specific account module by name
+    pub async fn get_account_module(
+        &self,
+        address: &str,
+        module_name: &str,
+    ) -> AptosResult<FullnodeResponse<AccountModule>> {
+        let url = self.build_rest_path(&format!("v1/accounts/{}/module/{}", address, module_name))?;
+        self.rest_get(url).await
+    }
+
+    /// Get account events with filtering
+    pub async fn get_account_events(
+        &self,
+        address: &str,
+        event_handle: &str,
+        params: Option<EventFilterParams>,
+    ) -> AptosResult<FullnodeResponse<Vec<AccountEvent>>> {
+        let mut url = self.build_rest_path(&format!("v1/accounts/{}/events/{}", address, event_handle))?;
+        
+        if let Some(filter_params) = params {
+            let mut query_pairs = url.query_pairs_mut();
+            
+            if let Some(start) = filter_params.start {
+                query_pairs.append_pair("start", &start.to_string());
+            }
+            if let Some(limit) = filter_params.limit {
+                query_pairs.append_pair("limit", &limit.to_string());
+            }
+        }
+        
+        self.rest_get(url).await
+    }
+
+    /// Get account transaction history
+    pub async fn get_account_transactions(
+        &self,
+        address: &str,
+        params: Option<TransactionHistoryParams>,
+    ) -> AptosResult<FullnodeResponse<Vec<AccountTransaction>>> {
+        let mut url = self.build_rest_path(&format!("v1/accounts/{}/transactions", address))?;
+        
+        if let Some(history_params) = params {
+            let mut query_pairs = url.query_pairs_mut();
+            
+            if let Some(start) = history_params.start {
+                query_pairs.append_pair("start", &start.to_string());
+            }
+            if let Some(limit) = history_params.limit {
+                query_pairs.append_pair("limit", &limit.to_string());
+            }
+        }
+        
+        self.rest_get(url).await
+    }
+
+    /// Get all account balances for supported coin types
+    pub async fn get_account_balances(
+        &self,
+        address: &str,
+    ) -> AptosResult<FullnodeResponse<AccountBalances>> {
+        // This would typically query multiple coin types
+        // For now, we'll implement it as a view function call to get primary balance
+        // In a full implementation, this would iterate over known coin types
+        
+        let url = self.build_rest_path(&format!("v1/accounts/{}/resources", address))?;
+        let resources: FullnodeResponse<Vec<AccountResource>> = self.rest_get(url).await?;
+        
+        // Process resources to extract balance information
+        let mut balances = std::collections::HashMap::new();
+        
+        for resource in resources.inner() {
+            if resource.type_.contains("0x1::coin::CoinStore") {
+                // Extract coin type and balance from resource data
+                if let Some(coin_data) = resource.data.as_object() {
+                    if let Some(coin_value) = coin_data.get("coin") {
+                        if let Some(balance_str) = coin_value.get("value") {
+                            if let Some(balance) = balance_str.as_str() {
+                                balances.insert(resource.type_.clone(), balance.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        let account_balances = AccountBalances {
+            address: address.parse().map_err(|_| anyhow::anyhow!("Invalid address"))?,
+            balances,
+        };
+        
+        Ok(FullnodeResponse::new(account_balances, resources.state().clone()))
+    }
+
+    /// Get comprehensive account summary
+    pub async fn get_account_summary(
+        &self,
+        address: &str,
+    ) -> AptosResult<FullnodeResponse<AccountSummary>> {
+        // Fetch account info
+        let account_info = self.get_account_info(address).await?;
+        let state = account_info.state().clone();
+        let info = account_info.into_inner();
+        
+        // Fetch account balances
+        let account_balances = self.get_account_balances(address).await?;
+        let balances = account_balances.into_inner();
+        
+        // Fetch recent transactions count (last 10)
+        let recent_transactions = self.get_account_transactions(
+            address, 
+            Some(TransactionHistoryParams { start: None, limit: Some(10) })
+        ).await?;
+        
+        // Fetch modules count
+        let modules = self.get_account_modules(address).await?;
+        
+        let summary = AccountSummary {
+            info,
+            balances, 
+            recent_transaction_count: recent_transactions.inner().len() as u64,
+            modules_count: modules.inner().len() as u64,
+            last_transaction_timestamp: recent_transactions.inner()
+                .first()
+                .and_then(|tx| tx.timestamp),
+        };
+        
+        Ok(FullnodeResponse::new(summary, state))
+    }
+
+    /// Create account (for devnet/testnet - typically via faucet)
+    pub async fn create_account(
+        &self,
+        request: CreateAccountRequest,
+    ) -> AptosResult<FullnodeResponse<CreateAccountResponse>> {
+        let url = self.build_rest_path("v1/accounts")?;
+        let response = self
+            .rest_client
+            .post(url)
+            .header(CONTENT_TYPE, JSON)
+            .header(ACCEPT, JSON)
+            .body(serde_json::to_string(&request)?)
+            .send()
+            .await?;
+
+        let parsable_response = ParsableResponse(response);
+        parsable_response.parse_response().await
+    }
+
+    /// Fund account (for devnet/testnet - via faucet)
+    pub async fn fund_account(
+        &self,
+        address: &str,
+        amount: u64,
+    ) -> AptosResult<FullnodeResponse<serde_json::Value>> {
+        let url = self.build_rest_path(&format!("v1/mint/{}/{}", address, amount))?;
+        let response = self
+            .rest_client
+            .post(url)
+            .header(ACCEPT, JSON)
+            .send()
+            .await?;
+
+        let parsable_response = ParsableResponse(response);
+        parsable_response.parse_response().await
+    }
+
+    /// Check if account exists
+    pub async fn account_exists(&self, address: &str) -> AptosResult<bool> {
+        let view_request = ViewRequest {
+            function: "0x1::account::exists_at".to_string(),
+            type_arguments: vec![],
+            arguments: vec![serde_json::Value::String(address.to_string())],
+        };
+
+        match self.view_function(view_request).await {
+            Ok(response) => {
+                let result = response.into_inner();
+                if let Some(array) = result.as_array() {
+                    if let Some(exists_value) = array.first() {
+                        if let Some(exists) = exists_value.as_bool() {
+                            return Ok(exists);
+                        }
+                    }
+                }
+                Ok(false)
+            }
+            Err(_) => Ok(false),
+        }
+    }
+
+    /// Get account sequence number
+    pub async fn get_account_sequence_number(&self, address: &str) -> AptosResult<u64> {
+        let view_request = ViewRequest {
+            function: "0x1::account::get_sequence_number".to_string(),
+            type_arguments: vec![],
+            arguments: vec![serde_json::Value::String(address.to_string())],
+        };
+
+        let response = self.view_function(view_request).await?;
+        let result = response.into_inner();
+        
+        if let Some(array) = result.as_array() {
+            if let Some(seq_value) = array.first() {
+                if let Some(seq_str) = seq_value.as_str() {
+                    return seq_str.parse().map_err(|e| anyhow::anyhow!("Failed to parse sequence number: {}", e).into());
+                }
+            }
+        }
+        
+        Err(anyhow::anyhow!("Failed to get sequence number").into())
+    }
+
+    /// Get account authentication key
+    pub async fn get_account_authentication_key(&self, address: &str) -> AptosResult<String> {
+        let view_request = ViewRequest {
+            function: "0x1::account::get_authentication_key".to_string(),
+            type_arguments: vec![],
+            arguments: vec![serde_json::Value::String(address.to_string())],
+        };
+
+        let response = self.view_function(view_request).await?;
+        let result = response.into_inner();
+        
+        if let Some(array) = result.as_array() {
+            if let Some(auth_key_value) = array.first() {
+                if let Some(auth_key_str) = auth_key_value.as_str() {
+                    return Ok(auth_key_str.to_string());
+                }
+            }
+        }
+        
+        Err(anyhow::anyhow!("Failed to get authentication key").into())
+    }
+
+    // ===========================
+    // Batch Transaction Operations  
+    // ===========================
+
+    /// Submit multiple transactions as a batch
+    pub async fn submit_batch_transactions(
+        &self,
+        batch_request: BatchTransactionRequest,
+    ) -> AptosResult<FullnodeResponse<BatchTransactionResponse>> {
+        let url = self.build_rest_path("v1/transactions/batch")?;
+        let response = self
+            .rest_client
+            .post(url)
+            .header(CONTENT_TYPE, JSON)
+            .header(ACCEPT, JSON)
+            .body(serde_json::to_string(&batch_request)?)
+            .send()
+            .await?;
+
+        let parsable_response = ParsableResponse(response);
+        parsable_response.parse_response().await
+    }
+
+    /// Submit multiple transactions concurrently (simpler API)
+    pub async fn submit_transactions_concurrent(
+        &self,
+        transactions: Vec<SignedTransaction>,
+    ) -> AptosResult<Vec<AptosResult<FullnodeResponse<serde_json::Value>>>> {
+        // Execute all transactions concurrently using join_all
+        let futures = transactions.into_iter().map(|tx| {
+            let client = self.clone();
+            async move { client.submit_transaction(tx).await }
+        });
+        
+        // Use tokio's join_all for proper concurrent execution
+        let results: Vec<_> = futures::future::join_all(futures).await;
+        
+        Ok(results)
+    }
+
+    /// Get batch transaction status
+    pub async fn get_batch_status(
+        &self,
+        batch_id: &str,
+        include_details: bool,
+    ) -> AptosResult<FullnodeResponse<BatchStatusResponse>> {
+        let request = BatchStatusRequest {
+            batch_id: batch_id.to_string(),
+            include_transaction_details: include_details,
+        };
+        
+        let url = self.build_rest_path(&format!("v1/transactions/batch/{}/status", batch_id))?;
+        let response = self
+            .rest_client
+            .post(url)
+            .header(CONTENT_TYPE, JSON)
+            .header(ACCEPT, JSON)
+            .body(serde_json::to_string(&request)?)
+            .send()
+            .await?;
+
+        let parsable_response = ParsableResponse(response);
+        parsable_response.parse_response().await
+    }
+
+    /// Cancel a batch transaction (if supported by the network)
+    pub async fn cancel_batch(
+        &self,
+        batch_id: &str,
+    ) -> AptosResult<FullnodeResponse<serde_json::Value>> {
+        let url = self.build_rest_path(&format!("v1/transactions/batch/{}/cancel", batch_id))?;
+        let response = self
+            .rest_client
+            .post(url)
+            .header(ACCEPT, JSON)
+            .send()
+            .await?;
+
+        let parsable_response = ParsableResponse(response);
+        parsable_response.parse_response().await
+    }
+
+    /// Get batch processing configuration from the network
+    pub async fn get_batch_config(&self) -> AptosResult<FullnodeResponse<BatchConfig>> {
+        let url = self.build_rest_path("v1/transactions/batch/config")?;
+        self.rest_get(url).await
+    }
+
+    /// Estimate batch processing cost and time
+    pub async fn estimate_batch_cost(
+        &self,
+        transactions: &[SignedTransaction],
+    ) -> AptosResult<FullnodeResponse<serde_json::Value>> {
+        let url = self.build_rest_path("v1/transactions/batch/estimate")?;
+        let response = self
+            .rest_client
+            .post(url)
+            .header(CONTENT_TYPE, JSON)
+            .header(ACCEPT, JSON)
+            .body(serde_json::to_string(&transactions)?)
+            .send()
+            .await?;
+
+        let parsable_response = ParsableResponse(response);
+        parsable_response.parse_response().await
+    }
+
+    /// Monitor batch progress with polling
+    pub async fn monitor_batch_progress(
+        &self,
+        batch_id: &str,
+        poll_interval_ms: u64,
+        max_polls: usize,
+    ) -> AptosResult<BatchStatusResponse> {
+        for _poll_count in 0..max_polls {
+            let status_response = self.get_batch_status(batch_id, true).await?;
+            let status = status_response.into_inner();
+            
+            if status.is_complete() {
+                return Ok(status);
+            }
+            
+            // Wait before next poll
+            tokio::time::sleep(tokio::time::Duration::from_millis(poll_interval_ms)).await;
+        }
+        
+        Err(anyhow::anyhow!("Batch monitoring timed out after {} polls", max_polls).into())
     }
 
     /// Private function that handles BCS underneath

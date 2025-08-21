@@ -1,3 +1,41 @@
+//! View Function Example
+//!
+//! This example demonstrates how to interact with the Aptos blockchain using
+//! view functions - read-only functions that allow querying blockchain state
+//! without submitting transactions or paying gas fees.
+//!
+//! # Features Demonstrated
+//!
+//! - **View Function Calls**: Reading blockchain state using view functions
+//! - **Type Arguments**: Proper handling of Move type arguments for generic functions
+//! - **Client Configuration**: Setting up the Aptos client for different networks
+//! - **Data Parsing**: Handling and parsing responses from view functions
+//! - **Error Handling**: Managing errors from view function calls
+//!
+//! # View Function Types Covered
+//!
+//! - **Account Balances**: Querying coin balances for accounts
+//! - **Resource Access**: Reading account resources and their values
+//! - **Module Queries**: Calling view functions from deployed modules
+//! - **Type-Safe Queries**: Using proper type arguments for generic functions
+//!
+//! # Network Interaction Patterns
+//!
+//! - Read-only operations that don't require transaction fees
+//! - Efficient data retrieval without blockchain state modification
+//! - Real-time state querying for application interfaces
+//! - Batch query optimization for multiple view function calls
+//!
+//! # Usage
+//!
+//! Run this example with:
+//! ```bash
+//! cargo run --example view_functions
+//! ```
+//!
+//! The example will demonstrate various view function patterns
+//! and show how to handle the responses effectively.
+
 use aptos_rust_sdk::client::builder::AptosClientBuilder;
 use aptos_rust_sdk::client::config::AptosNetwork;
 use aptos_rust_sdk_types::api_types::move_types::{MoveStructTag, MoveType};

@@ -16,11 +16,12 @@ ed25519-dalek = { version = "2.1.1", features = ["default", "rand_core"] }
 tokio = { version = "1.43.0", features = ["macros"] }
 
 [dependencies]
-aptos-crypto = { workspace = true }
+aptos-crypto = { workspace = true, features = ["cloneable-private-keys"] }
 aptos-crypto-derive = { workspace = true }
 
 anyhow = { workspace = true }
 aptos-bcs = { workspace = true }
+thiserror = { workspace = true }
 hex = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
@@ -30,5 +31,10 @@ url = { workspace = true }
 ed25519-dalek = { workspace = true }
 rand = { workspace = true }
 libsecp256k1 = { workspace = true }
+uuid = { version = "1.0", features = ["v4"] }
+futures = { version = "0.3" }
+fastrand = { version = "2.0" }
+regex = { version = "1.0" }
+once_cell = { version = "1.0" }
 
 aptos-rust-sdk-types = { workspace = true }

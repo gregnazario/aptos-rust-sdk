@@ -542,7 +542,7 @@ impl AccountAuthenticator {
 
 /// A struct that represents an account authentication key. An account's address is the last 32
 /// bytes of authentication key used to create it
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub struct AuthenticationKey([u8; AuthenticationKey::LENGTH]);
 
 impl AuthenticationKey {

@@ -1,0 +1,33 @@
+# Rustdoc configuration for Aptos Rust SDK
+# This file configures how rustdoc generates documentation
+
+# HTML output configuration
+html-in-header = "docs/header.html"
+html-before-content = "docs/before-content.html"
+html-after-content = "docs/after-content.html"
+
+# Documentation settings
+document-private-items = false
+document-hidden-items = false
+show-coverage = true
+generate-redirect-pages = true
+
+# Search configuration
+enable-index-page = true
+enable-per-target-ignores = true
+
+# Code highlighting
+codegen-backend = "llvm"
+
+# Markdown rendering
+markdown-css = ["docs/custom.css"]
+markdown-before-content = "docs/markdown-header.html"
+markdown-after-content = "docs/markdown-footer.html"
+
+# Link checking
+check-theme = true
+check-code-block-syntax = true
+
+# Performance settings
+persist-doctests = true
+doctest-uses-theme = true

@@ -10,65 +10,65 @@ The goal is to transform the current basic Rust SDK into a comprehensive toolkit
 
 ### Week 1: Account Management Foundation
 
-- [ ] **Step 1: Set up foundation: Create account management module structure**
-  - [ ] Create `crates/aptos-rust-sdk/src/account/` directory
-  - [ ] Add `mod.rs` with module exports
-  - [ ] Create `account_manager.rs`, `single_key.rs`, `multi_key.rs` files
-  - [ ] Update `crates/aptos-rust-sdk/src/lib.rs` to include account module
+- [x] **Step 1: Set up foundation: Create account management module structure**
+  - [x] Create `crates/aptos-rust-sdk/src/account/` directory
+  - [x] Add `mod.rs` with module exports
+  - [x] Create `account_manager.rs`, `single_key.rs`, `multi_key.rs` files
+  - [x] Update `crates/aptos-rust-sdk/src/lib.rs` to include account module
 
-- [ ] **Step 2: Implement basic Account trait and AccountManager**
-  - [ ] Define core `Account` trait with sign, address, and auth_key methods
-  - [ ] Implement `AccountManager` struct for account creation and management
-  - [ ] Add account generation methods (random, from_private_key, from_derivation_path)
-  - [ ] Add basic error types for account operations
+- [x] **Step 2: Implement basic Account trait and AccountManager** *(Completed with Step 1)*
+  - [x] Define core `Account` trait with sign, address, and auth_key methods
+  - [x] Implement `AccountManager` struct for account creation and management
+  - [x] Add account generation methods (random, from_private_key, from_derivation_path)
+  - [x] Add basic error types for account operations
 
-- [ ] **Step 3: Add SingleKeyAccount implementation with Ed25519 support**
-  - [ ] Implement `SingleKeyAccount` struct with Ed25519 backend
-  - [ ] Add signing capabilities using existing crypto module
-  - [ ] Implement address derivation from public key
-  - [ ] Add serialization/deserialization support
+- [x] **Step 3: Add SingleKeyAccount implementation with Ed25519 support** *(Completed with Step 1)*
+  - [x] Implement `SingleKeyAccount` struct with Ed25519 backend
+  - [x] Add signing capabilities using existing crypto module
+  - [x] Implement address derivation from public key
+  - [x] Add serialization/deserialization support
 
 ### Week 2: Transaction Builder Enhancement
 
-- [ ] **Step 4: Create enhanced transaction builder with fluent API**
-  - [ ] Create `crates/aptos-rust-sdk/src/transaction/builder.rs`
-  - [ ] Implement fluent API patterns (e.g., `TransactionBuilder::new().sender().function().build()`)
-  - [ ] Add type-safe argument conversion
-  - [ ] Support for entry functions, scripts, and multisig transactions
+- [x] **Step 4: Create enhanced transaction builder with fluent API**
+  - [x] Create `crates/aptos-rust-sdk/src/transaction/builder.rs`
+  - [x] Implement fluent API patterns (e.g., `TransactionBuilder::new().sender().function().build()`)
+  - [x] Add type-safe argument conversion
+  - [x] Support for entry functions, scripts, and multisig transactions
 
-- [ ] **Step 5: Add missing REST API endpoints for account operations**
-  - [ ] Extend `rest_api.rs` with account creation endpoints
-  - [ ] Add account modules query support
-  - [ ] Implement account events retrieval
-  - [ ] Add transaction history queries by account
+- [x] **Step 5: Add missing REST API endpoints for account operations**
+  - [x] Extend `rest_api.rs` with account creation endpoints
+  - [x] Add account modules query support
+  - [x] Implement account events retrieval
+  - [x] Add transaction history queries by account
 
 ### Week 3: Advanced Features
 
-- [ ] **Step 6: Implement batch transaction processing**
-  - [ ] Create `batch.rs` module for handling multiple transactions
-  - [ ] Add parallel transaction submission with proper sequencing
-  - [ ] Implement transaction dependency management
-  - [ ] Add batch simulation capabilities
+- [x] **Step 6: Implement batch transaction processing**
+  - [x] Create `batch.rs` module for handling multiple transactions
+  - [x] Add parallel transaction submission with proper sequencing
+  - [x] Implement transaction dependency management
+  - [x] Add batch simulation capabilities
 
-- [ ] **Step 7: Add comprehensive error handling and validation**
-  - [ ] Create domain-specific error types for account and transaction operations
-  - [ ] Add input validation for addresses, keys, and transaction parameters
-  - [ ] Implement proper error propagation with context
-  - [ ] Add error recovery mechanisms where appropriate
+- [x] **Step 7: Add comprehensive error handling and validation**
+  - [x] Create domain-specific error types for account and transaction operations
+  - [x] Add input validation for addresses, keys, and transaction parameters
+  - [x] Implement proper error propagation with context
+  - [x] Add error recovery mechanisms where appropriate
 
 ### Week 4: Testing and Documentation
 
-- [ ] **Step 8: Create examples demonstrating new account management**
-  - [ ] Add `account_creation_example.rs` to examples crate
-  - [ ] Create `multi_account_transaction_example.rs`
-  - [ ] Add `batch_transaction_example.rs`
-  - [ ] Include error handling examples
+- [x] **Step 8: Create examples demonstrating new account management**
+  - [x] Add `account_creation_example.rs` to examples crate
+  - [x] Create `multi_account_transaction_example.rs`
+  - [x] Add `batch_transaction_example.rs`
+  - [x] Include error handling examples
 
-- [ ] **Step 9: Add unit tests for account management module**
-  - [ ] Test account generation methods
-  - [ ] Test signing and verification workflows
-  - [ ] Test transaction building with new API
-  - [ ] Add integration tests with local testnet
+- [x] **Step 9: Add unit tests for account management module**
+  - [x] Test account generation methods
+  - [x] Test signing and verification workflows
+  - [x] Test transaction building with new API
+  - [x] Add integration tests with local testnet
 
 - [ ] **Step 10: Update CLAUDE.md with new architecture documentation**
   - [ ] Document new account management patterns
@@ -278,6 +278,6 @@ cargo fmt
 
 ---
 
-*Last Updated: 2025-08-17*
+*Last Updated: 2025-08-21*
 *Total Estimated Timeline: 16 weeks*
 *Priority: Account Management → Transaction Builder → API Expansion → Advanced Features*

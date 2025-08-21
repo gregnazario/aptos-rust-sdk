@@ -5,3 +5,6 @@ pub mod config;
 pub mod indexer;
 mod response;
 pub mod rest_api;
+
+#[cfg(test)]
+pub mod account_api_tests;

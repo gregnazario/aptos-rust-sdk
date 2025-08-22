@@ -5,7 +5,7 @@
 
 use crate::client::rest_api::AptosFullnodeClient;
 use aptos_rust_sdk_types::api_types::batch::{
-    BatchTransactionRequest, BatchStatusResponse, 
+    BatchStatusResponse, 
     BatchConfig, BatchTransactionBuilder, BatchPriority,
     TransactionExecutionStatus
 };
@@ -26,11 +26,11 @@ pub struct BatchTransactionManager {
 
 /// Information about an active batch
 #[derive(Debug, Clone)]
-struct BatchInfo {
-    batch_id: String,
-    submitted_at: u64,
-    transaction_count: usize,
-    priority: BatchPriority,
+pub struct BatchInfo {
+    pub batch_id: String,
+    pub submitted_at: u64,
+    pub transaction_count: usize,
+    pub priority: BatchPriority,
 }
 
 /// Result of batch submission

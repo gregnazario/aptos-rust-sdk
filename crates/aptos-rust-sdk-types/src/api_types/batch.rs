@@ -4,11 +4,9 @@
 //! optimizing for throughput and reducing round-trip overhead.
 
 use crate::api_types::{
-    address::AccountAddress,
     transaction::SignedTransaction,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Batch transaction request containing multiple signed transactions
 #[derive(Debug, Clone, Serialize, Deserialize)]

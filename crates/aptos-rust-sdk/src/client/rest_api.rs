@@ -14,7 +14,7 @@ use aptos_rust_sdk_types::api_types::batch::{
 use aptos_rust_sdk_types::api_types::transaction::SignedTransaction;
 use aptos_rust_sdk_types::api_types::view::ViewRequest;
 use aptos_rust_sdk_types::mime_types::{
-    ACCEPT_BCS, BCS_SIGNED_TRANSACTION, BCS_VIEW_FUNCTION, JSON,
+    ACCEPT_BCS, BCS_SIGNED_TRANSACTION, JSON,
 };
 use aptos_rust_sdk_types::state::State;
 use aptos_rust_sdk_types::AptosResult;

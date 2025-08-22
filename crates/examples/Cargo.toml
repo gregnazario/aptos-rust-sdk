@@ -34,3 +34,7 @@ path = "src/main.rs"
 [[bin]]
 name = "transaction_builder_demo"
 path = "src/transaction_builder_demo.rs"
+
+[[bin]]
+name = "simple_example"
+path = "../../simple_example.rs"

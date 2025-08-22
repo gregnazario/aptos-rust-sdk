@@ -6,6 +6,7 @@ use crate::api_types::address::AccountAddress;
 use crate::api_types::transaction::RawTransaction;
 use anyhow::ensure;
 use aptos_crypto::ed25519::{Ed25519PublicKey, Ed25519Signature};
+use aptos_crypto::multi_ed25519::MultiEd25519PublicKey;
 use aptos_crypto::HashValue;
 use rand::rngs::OsRng;
 use rand::RngCore;
@@ -582,6 +583,10 @@ impl AuthenticationKey {
     /// Create an authentication key from an AnyPublicKey
     pub fn any_key(public_key: AnyPublicKey) -> AuthenticationKey {
         Self::from_preimage(public_key.to_bytes(), Scheme::SingleKey)
+    }
+
+    pub fn multi_ed25519(public_key: &MultiEd25519PublicKey) -> AuthenticationKey {
+        Self::from_preimage(public_key.to_bytes().to_vec(), Scheme::MultiEd25519)
     }
 
     /// Create an authentication key from multiple AnyPublicKeys

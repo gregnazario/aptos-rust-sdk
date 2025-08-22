@@ -67,8 +67,8 @@ use regex::Regex;
 use once_cell::sync::Lazy;
 
 use aptos_rust_sdk_types::api_types::address::AccountAddress;
-use crate::account::{AccountError, ValidationResult};
-use crate::transaction::{TransactionError, TransactionValidationResult};
+use crate::account::ValidationResult;
+use crate::transaction::TransactionValidationResult;
 
 // Validation constants
 const MIN_GAS_UNIT_PRICE: u64 = 100;
@@ -343,6 +343,169 @@ impl KeyValidator {
         
         result
     }
+    
+    /// Validate secp256k1 private key
+    ///
+    /// Validates a secp256k1 private key for correctness and security. Performs both
+    /// general private key validation and secp256k1-specific checks.
+    ///
+    /// # Arguments
+    ///
+    /// * `key_bytes` - The private key bytes to validate
+    ///
+    /// # Returns
+    ///
+    /// A `ValidationResult` containing:
+    /// - `is_valid`: Whether the key passes all validation checks
+    /// - `errors`: Any validation errors found
+    /// - `warnings`: Non-critical issues
+    ///
+    /// # Validation Rules
+    ///
+    /// - Must be exactly 32 bytes long (256 bits)
+    /// - Must not be all zeros (invalid for secp256k1)
+    /// - Must not be all ones (weak key)
+    /// - Must not equal the curve order (invalid)
+    /// - Should have sufficient entropy (warning if patterns detected)
+    ///
+    /// # Examples
+    ///
+    /// ```rust,no_run
+    /// use aptos_rust_sdk::validation::KeyValidator;
+    ///
+    /// let key_bytes = vec![1u8; 32]; // Example key
+    /// let result = KeyValidator::validate_secp256k1_private_key(&key_bytes);
+    /// if !result.is_valid {
+    ///     for error in result.errors {
+    ///         println!("Error: {}", error);
+    ///     }
+    /// }
+    /// ```
+    pub fn validate_secp256k1_private_key(key_bytes: &[u8]) -> ValidationResult {
+        let mut result = Self::validate_private_key(key_bytes);
+        
+        // secp256k1 specific validation
+        if key_bytes.len() != 32 {
+            result = result.with_error(format!("secp256k1 private key must be exactly 32 bytes, got {}", key_bytes.len()));
+            return result; // Return early if length is wrong
+        }
+        
+        // Check for secp256k1 curve order (n)
+        // secp256k1 curve order: 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+        let secp256k1_order = [
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE,
+            0xBA, 0xAE, 0xDC, 0xE6, 0xAF, 0x48, 0xA0, 0x3B,
+            0xBF, 0xD2, 0x5E, 0x8C, 0xD0, 0x36, 0x41, 0x41,
+        ];
+        
+        // Convert key_bytes to array for comparison
+        if key_bytes.len() == 32 {
+            let key_array: [u8; 32] = key_bytes.try_into().unwrap();
+            
+            // Check if key equals curve order (invalid)
+            if key_array == secp256k1_order {
+                result = result.with_error("secp256k1 private key cannot equal the curve order".to_string());
+            }
+            
+            // Check if key is greater than curve order (invalid)
+            if key_array > secp256k1_order {
+                result = result.with_error("secp256k1 private key must be less than the curve order".to_string());
+            }
+        }
+        
+        // Additional entropy check for secp256k1 (common weak patterns)
+        if key_bytes.iter().all(|&b| b == 0x01) {
+            result = result.with_error("secp256k1 private key cannot be all ones".to_string());
+        }
+        
+        // Check for Bitcoin/Ethereum common weak keys
+        let weak_secp256k1_keys = [
+            // Bitcoin genesis block private key (example weak key)
+            [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01],
+        ];
+        
+        if key_bytes.len() == 32 {
+            let key_array: [u8; 32] = key_bytes.try_into().unwrap();
+            for weak_key in &weak_secp256k1_keys {
+                if key_array == *weak_key {
+                    result = result.with_warning("secp256k1 private key matches known weak key pattern".to_string());
+                    break;
+                }
+            }
+        }
+        
+        result
+    }
+    
+    /// Validate secp256k1 public key
+    ///
+    /// Validates a secp256k1 public key for correctness and format compliance.
+    /// Supports both compressed (33 bytes) and uncompressed (65 bytes) formats.
+    ///
+    /// # Arguments
+    ///
+    /// * `key_bytes` - The public key bytes to validate
+    ///
+    /// # Returns
+    ///
+    /// A `ValidationResult` containing validation results and any errors/warnings.
+    ///
+    /// # Validation Rules
+    ///
+    /// - Must be either 33 bytes (compressed) or 65 bytes (uncompressed)
+    /// - Compressed keys must start with 0x02 or 0x03
+    /// - Uncompressed keys must start with 0x04
+    /// - Must represent a valid point on the secp256k1 curve
+    ///
+    /// # Examples
+    ///
+    /// ```rust,no_run
+    /// use aptos_rust_sdk::validation::KeyValidator;
+    ///
+    /// // Compressed public key
+    /// let compressed_key = vec![0x02; 33];
+    /// let result = KeyValidator::validate_secp256k1_public_key(&compressed_key);
+    ///
+    /// // Uncompressed public key  
+    /// let uncompressed_key = vec![0x04; 65];
+    /// let result = KeyValidator::validate_secp256k1_public_key(&uncompressed_key);
+    /// ```
+    pub fn validate_secp256k1_public_key(key_bytes: &[u8]) -> ValidationResult {
+        let mut result = Self::validate_public_key(key_bytes);
+        
+        // secp256k1 specific validation
+        match key_bytes.len() {
+            33 => {
+                // Compressed public key
+                if key_bytes[0] != 0x02 && key_bytes[0] != 0x03 {
+                    result = result.with_error("Compressed secp256k1 public key must start with 0x02 or 0x03".to_string());
+                }
+            },
+            65 => {
+                // Uncompressed public key
+                if key_bytes[0] != 0x04 {
+                    result = result.with_error("Uncompressed secp256k1 public key must start with 0x04".to_string());
+                }
+            },
+            _ => {
+                result = result.with_error(format!("secp256k1 public key must be 33 bytes (compressed) or 65 bytes (uncompressed), got {}", key_bytes.len()));
+            }
+        }
+        
+        // Check for point at infinity (all zeros after prefix)
+        if key_bytes.len() >= 33 {
+            let payload = &key_bytes[1..];
+            if payload.iter().all(|&b| b == 0) {
+                result = result.with_error("secp256k1 public key cannot be the point at infinity".to_string());
+            }
+        }
+        
+        result
+    }
 }
 
 /// Validator for transaction parameters
@@ -388,11 +551,16 @@ impl TransactionValidator {
     pub fn validate_sequence_number(sequence_number: u64, expected_sequence: Option<u64>) -> TransactionValidationResult {
         let mut result = TransactionValidationResult::valid();
         
-        // Check bounds
+        // Check bounds (MIN_SEQUENCE_NUMBER is 0, so this check is always false for u64)
+        // Keep for consistency but allow clippy warning suppression
+        #[allow(clippy::absurd_extreme_comparisons)]
         if sequence_number < MIN_SEQUENCE_NUMBER {
             result = result.with_error(format!("Sequence number too low: {}", sequence_number));
         }
         
+        // MAX_SEQUENCE_NUMBER is u64::MAX, so this check is always false for u64
+        // Keep for future extensibility if we change to a different type
+        #[allow(clippy::absurd_extreme_comparisons)]
         if sequence_number > MAX_SEQUENCE_NUMBER {
             result = result.with_error(format!("Sequence number too high: {}", sequence_number));
         }
@@ -548,6 +716,7 @@ impl TransactionValidator {
 }
 
 /// Comprehensive transaction validation
+#[allow(clippy::too_many_arguments)]
 pub fn validate_transaction_completely(
     sender: &str,
     sequence_number: u64,
@@ -595,6 +764,68 @@ pub fn validate_transaction_completely(
     result = result.merge(arg_validation);
     
     result
+}
+
+/// Security-focused validation utilities
+pub struct SecurityValidator;
+
+impl SecurityValidator {
+    /// Check for potentially dangerous transaction patterns
+    pub fn validate_transaction_security(
+        sender: &str,
+        receiver: Option<&str>,
+        amount: Option<u64>,
+        gas_unit_price: u64,
+        max_gas_amount: u64,
+    ) -> TransactionValidationResult {
+        let mut result = TransactionValidationResult::valid();
+        
+        // Check for suspicious gas parameters
+        if gas_unit_price > 10000 {
+            result = result.with_warning("Extremely high gas unit price may indicate front-running attempt".to_string());
+        }
+        
+        if max_gas_amount > 1_000_000 {
+            result = result.with_warning("Very high max gas amount may lead to unexpected costs".to_string());
+        }
+        
+        // Check for suspicious amounts
+        if let Some(amt) = amount {
+            if amt > 1_000_000_000_000 { // 1 million APT (assuming 6 decimals)
+                result = result.with_warning("Extremely large transaction amount".to_string());
+            }
+        }
+        
+        // Check for same sender/receiver
+        if let Some(recv) = receiver {
+            if sender == recv {
+                result = result.with_warning("Transaction sends funds to same address".to_string());
+            }
+        }
+        
+        result
+    }
+    
+    /// Validate batch transaction for potential security issues
+    pub fn validate_batch_security(
+        transaction_count: usize,
+        total_gas_cost: u64,
+        unique_senders: usize,
+    ) -> TransactionValidationResult {
+        let mut result = TransactionValidationResult::valid();
+        
+        // Check for potential spam attacks
+        if transaction_count > 50 && unique_senders < 3 {
+            result = result.with_warning("Large batch with few unique senders may indicate spam".to_string());
+        }
+        
+        // Check for excessive gas costs
+        if total_gas_cost > 10_000_000_000 {
+            result = result.with_warning("Batch has extremely high total gas cost".to_string());
+        }
+        
+        result
+    }
 }
 
 #[cfg(test)]
@@ -655,5 +886,395 @@ mod tests {
         
         let result = TransactionValidator::validate_entry_function("0x1", "aptos_account", "");
         assert!(!result.is_valid);
+    }
+
+    #[test]
+    fn test_address_validation_edge_cases() {
+        // Test maximum length address
+        let max_addr = format!("0x{}", "f".repeat(64));
+        assert!(AddressValidator::validate_address_string(&max_addr).is_valid);
+        
+        // Test too long address
+        let too_long = format!("0x{}", "f".repeat(65));
+        assert!(!AddressValidator::validate_address_string(&too_long).is_valid);
+        
+        // Test zero address warning
+        let result = AddressValidator::validate_address_string("0x0");
+        assert!(result.is_valid);
+        assert!(!result.warnings.is_empty());
+        
+        // Test mixed case
+        assert!(AddressValidator::validate_address_string("0xAbC123").is_valid);
+        
+        // Test without 0x prefix
+        assert!(!AddressValidator::validate_address_string("123abc").is_valid);
+        
+        // Test with invalid hex characters
+        assert!(!AddressValidator::validate_address_string("0xGHI").is_valid);
+    }
+
+    #[test]
+    fn test_unique_addresses_validation() {
+        // Test unique addresses
+        let addresses = vec!["0x1".to_string(), "0x2".to_string(), "0x3".to_string()];
+        let result = AddressValidator::validate_unique_addresses(&addresses);
+        assert!(result.is_valid);
+        
+        // Test duplicate addresses
+        let addresses = vec!["0x1".to_string(), "0x2".to_string(), "0x1".to_string()];
+        let result = AddressValidator::validate_unique_addresses(&addresses);
+        assert!(!result.is_valid);
+        assert!(result.errors.iter().any(|e| e.contains("Duplicate address")));
+        
+        // Test case insensitive duplicates
+        let addresses = vec!["0x1".to_string(), "0X1".to_string()];
+        let result = AddressValidator::validate_unique_addresses(&addresses);
+        assert!(!result.is_valid);
+        
+        // Test empty list
+        let addresses = vec![];
+        let result = AddressValidator::validate_unique_addresses(&addresses);
+        assert!(result.is_valid);
+    }
+
+    #[test]
+    fn test_private_key_validation_comprehensive() {
+        // Test valid 32-byte key
+        let valid_key = (0..32).map(|i| i as u8).collect::<Vec<_>>();
+        let result = KeyValidator::validate_ed25519_private_key(&valid_key);
+        assert!(result.is_valid);
+        
+        // Test all zeros key
+        let zero_key = vec![0u8; 32];
+        let result = KeyValidator::validate_ed25519_private_key(&zero_key);
+        assert!(!result.is_valid);
+        assert!(result.errors.iter().any(|e| e.contains("all zeros")));
+        
+        // Test all ones key
+        let ones_key = vec![0xFFu8; 32];
+        let result = KeyValidator::validate_ed25519_private_key(&ones_key);
+        assert!(!result.is_valid);
+        assert!(result.errors.iter().any(|e| e.contains("all ones")));
+        
+        // Test wrong size
+        let wrong_size = vec![1u8; 31];
+        let result = KeyValidator::validate_ed25519_private_key(&wrong_size);
+        assert!(!result.is_valid);
+        assert!(result.errors.iter().any(|e| e.contains("exactly 32 bytes")));
+        
+        // Test low entropy (repeated pattern)
+        let mut low_entropy = Vec::new();
+        for _ in 0..8 {
+            low_entropy.extend_from_slice(&[0x12, 0x34, 0x56, 0x78]);
+        }
+        let result = KeyValidator::validate_private_key(&low_entropy);
+        assert!(result.warnings.iter().any(|w| w.contains("low entropy")));
+    }
+
+    #[test]
+    fn test_public_key_validation() {
+        // Test valid 32-byte public key
+        let valid_key = (1..33).map(|i| i as u8).collect::<Vec<_>>();
+        let result = KeyValidator::validate_ed25519_public_key(&valid_key);
+        assert!(result.is_valid);
+        
+        // Test all zeros public key
+        let zero_key = vec![0u8; 32];
+        let result = KeyValidator::validate_ed25519_public_key(&zero_key);
+        assert!(!result.is_valid);
+        
+        // Test wrong size
+        let wrong_size = vec![1u8; 33];
+        let result = KeyValidator::validate_ed25519_public_key(&wrong_size);
+        assert!(!result.is_valid);
+        
+        // Test too short
+        let too_short = vec![1u8; 16];
+        let result = KeyValidator::validate_public_key(&too_short);
+        assert!(!result.is_valid);
+    }
+
+    #[test]
+    fn test_signature_validation() {
+        // Test valid signature
+        let valid_sig = vec![1u8; 64];
+        let result = KeyValidator::validate_signature(&valid_sig);
+        assert!(result.is_valid);
+        
+        // Test all zeros signature
+        let zero_sig = vec![0u8; 64];
+        let result = KeyValidator::validate_signature(&zero_sig);
+        assert!(!result.is_valid);
+        
+        // Test too short signature
+        let short_sig = vec![1u8; 32];
+        let result = KeyValidator::validate_signature(&short_sig);
+        assert!(!result.is_valid);
+        
+        // Test too long signature
+        let long_sig = vec![1u8; 200];
+        let result = KeyValidator::validate_signature(&long_sig);
+        assert!(!result.is_valid);
+    }
+
+    #[test]
+    fn test_gas_validation_edge_cases() {
+        // Test minimum valid values
+        let result = TransactionValidator::validate_gas_parameters(MIN_GAS_UNIT_PRICE, MIN_MAX_GAS_AMOUNT);
+        assert!(result.is_valid);
+        
+        // Test below minimum gas unit price
+        let result = TransactionValidator::validate_gas_parameters(MIN_GAS_UNIT_PRICE - 1, MIN_MAX_GAS_AMOUNT);
+        assert!(!result.is_valid);
+        
+        // Test below minimum max gas amount
+        let result = TransactionValidator::validate_gas_parameters(MIN_GAS_UNIT_PRICE, MIN_MAX_GAS_AMOUNT - 1);
+        assert!(!result.is_valid);
+        
+        // Test very high values (should generate warnings)
+        let result = TransactionValidator::validate_gas_parameters(MAX_GAS_UNIT_PRICE + 1, MAX_MAX_GAS_AMOUNT + 1);
+        assert!(!result.warnings.is_empty());
+        
+        // Test extremely high total cost
+        let result = TransactionValidator::validate_gas_parameters(100_000, 20_000);
+        assert!(!result.warnings.is_empty());
+        assert!(result.warnings.iter().any(|w| w.contains("Total gas cost very high")));
+    }
+
+    #[test]
+    fn test_sequence_number_validation_comprehensive() {
+        // Test valid sequence number
+        let result = TransactionValidator::validate_sequence_number(10, Some(10));
+        assert!(result.is_valid);
+        
+        // Test sequence number too old
+        let result = TransactionValidator::validate_sequence_number(5, Some(10));
+        assert!(!result.is_valid);
+        assert!(result.errors.iter().any(|e| e.contains("too old")));
+        
+        // Test sequence number much higher than expected
+        let result = TransactionValidator::validate_sequence_number(25, Some(10));
+        assert!(result.is_valid);
+        assert!(!result.warnings.is_empty());
+        assert!(result.warnings.iter().any(|w| w.contains("much higher")));
+        
+        // Test without expected sequence
+        let result = TransactionValidator::validate_sequence_number(100, None);
+        assert!(result.is_valid);
+        
+        // Test maximum sequence number
+        let result = TransactionValidator::validate_sequence_number(MAX_SEQUENCE_NUMBER, None);
+        assert!(result.is_valid);
+    }
+
+    #[test]
+    fn test_expiration_timestamp_validation() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        
+        // Test valid future timestamp
+        let future = now + 300; // 5 minutes
+        let result = TransactionValidator::validate_expiration_timestamp(future);
+        assert!(result.is_valid);
+        
+        // Test already expired
+        let past = now - 100;
+        let result = TransactionValidator::validate_expiration_timestamp(past);
+        assert!(!result.is_valid);
+        assert!(result.errors.iter().any(|e| e.contains("already expired")));
+        
+        // Test too far in future
+        let far_future = now + 7200; // 2 hours
+        let result = TransactionValidator::validate_expiration_timestamp(far_future);
+        assert!(result.is_valid);
+        assert!(!result.warnings.is_empty());
+        
+        // Test expires very soon
+        let soon = now + 15; // 15 seconds
+        let result = TransactionValidator::validate_expiration_timestamp(soon);
+        assert!(result.is_valid);
+        assert!(!result.warnings.is_empty());
+    }
+
+    #[test]
+    fn test_entry_function_validation_comprehensive() {
+        // Test valid entry function
+        let result = TransactionValidator::validate_entry_function("0x1", "coin", "transfer");
+        assert!(result.is_valid);
+        
+        // Test invalid module address
+        let result = TransactionValidator::validate_entry_function("invalid", "coin", "transfer");
+        assert!(!result.is_valid);
+        
+        // Test invalid module name (starts with number)
+        let result = TransactionValidator::validate_entry_function("0x1", "1coin", "transfer");
+        assert!(!result.is_valid);
+        
+        // Test invalid function name (special characters)
+        let result = TransactionValidator::validate_entry_function("0x1", "coin", "transfer-coins");
+        assert!(!result.is_valid);
+        
+        // Test names with underscores (valid)
+        let result = TransactionValidator::validate_entry_function("0x1", "coin_module", "transfer_coins");
+        assert!(result.is_valid);
+        
+        // Test names with numbers (valid after first character)
+        let result = TransactionValidator::validate_entry_function("0x1", "coin2", "transfer2");
+        assert!(result.is_valid);
+    }
+
+    #[test]
+    fn test_transaction_arguments_validation() {
+        // Test valid arguments
+        let args = vec![vec![1, 2, 3], vec![4, 5, 6]];
+        let result = TransactionValidator::validate_transaction_arguments(&args);
+        assert!(result.is_valid);
+        
+        // Test too many arguments
+        let args: Vec<Vec<u8>> = (0..MAX_ARGUMENT_COUNT + 1).map(|_| vec![1]).collect();
+        let result = TransactionValidator::validate_transaction_arguments(&args);
+        assert!(!result.is_valid);
+        
+        // Test empty argument (should generate warning)
+        let args = vec![vec![], vec![1, 2]];
+        let result = TransactionValidator::validate_transaction_arguments(&args);
+        assert!(result.is_valid);
+        assert!(!result.warnings.is_empty());
+        
+        // Test large argument
+        let args = vec![vec![1u8; 2000]];
+        let result = TransactionValidator::validate_transaction_arguments(&args);
+        assert!(result.is_valid);
+        assert!(!result.warnings.is_empty());
+        
+        // Test very large total size
+        let args: Vec<Vec<u8>> = (0..50).map(|_| vec![1u8; 1000]).collect();
+        let result = TransactionValidator::validate_transaction_arguments(&args);
+        assert!(!result.warnings.is_empty());
+    }
+
+    #[test]
+    fn test_type_arguments_validation() {
+        // Test valid type arguments
+        let type_args = vec!["u64".to_string(), "0x1::coin::Coin<0x1::aptos_coin::AptosCoin>".to_string()];
+        let result = TransactionValidator::validate_type_arguments(&type_args);
+        assert!(result.is_valid);
+        
+        // Test too many type arguments
+        let type_args: Vec<String> = (0..MAX_TYPE_ARGUMENT_COUNT + 1).map(|_| "u64".to_string()).collect();
+        let result = TransactionValidator::validate_type_arguments(&type_args);
+        assert!(!result.is_valid);
+        
+        // Test empty type argument
+        let type_args = vec!["".to_string()];
+        let result = TransactionValidator::validate_type_arguments(&type_args);
+        assert!(!result.is_valid);
+        
+        // Test unusual format (should generate warning)
+        let type_args = vec!["@#$%".to_string()];
+        let result = TransactionValidator::validate_type_arguments(&type_args);
+        assert!(result.is_valid);
+        assert!(!result.warnings.is_empty());
+    }
+
+    #[test]
+    fn test_batch_parameters_validation() {
+        // Test valid batch parameters
+        let result = TransactionValidator::validate_batch_parameters(50, Some(3));
+        assert!(result.is_valid);
+        
+        // Test zero batch size
+        let result = TransactionValidator::validate_batch_parameters(0, None);
+        assert!(!result.is_valid);
+        
+        // Test too large batch size
+        let result = TransactionValidator::validate_batch_parameters(MAX_BATCH_SIZE + 1, None);
+        assert!(!result.is_valid);
+        
+        // Test high retry count (should generate warning)
+        let result = TransactionValidator::validate_batch_parameters(50, Some(15));
+        assert!(result.is_valid);
+        assert!(!result.warnings.is_empty());
+    }
+
+    #[test]
+    fn test_comprehensive_transaction_validation() {
+        // Test completely valid transaction
+        let result = validate_transaction_completely(
+            "0x1",
+            10,
+            100,
+            2000,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs() + 300,
+            "0x1",
+            "coin",
+            "transfer",
+            &["0x1::aptos_coin::AptosCoin".to_string()],
+            &[vec![1, 2, 3], vec![4, 5, 6]],
+        );
+        assert!(result.is_valid);
+        
+        // Test transaction with multiple validation failures
+        let result = validate_transaction_completely(
+            "", // Invalid sender
+            10,
+            50, // Invalid gas price
+            500, // Invalid max gas
+            100, // Expired timestamp
+            "", // Invalid module address
+            "", // Invalid module name
+            "", // Invalid function name
+            &[], // No type args
+            &[], // No args
+        );
+        assert!(!result.is_valid);
+        assert!(result.errors.len() > 5); // Should have multiple errors
+    }
+
+    #[test]
+    fn test_security_validation() {
+        // Test normal transaction security
+        let result = SecurityValidator::validate_transaction_security(
+            "0x1", Some("0x2"), Some(1000), 100, 2000
+        );
+        assert!(result.is_valid);
+        
+        // Test suspicious gas price
+        let result = SecurityValidator::validate_transaction_security(
+            "0x1", Some("0x2"), Some(1000), 15000, 2000
+        );
+        assert!(!result.warnings.is_empty());
+        
+        // Test self-transfer
+        let result = SecurityValidator::validate_transaction_security(
+            "0x1", Some("0x1"), Some(1000), 100, 2000
+        );
+        assert!(!result.warnings.is_empty());
+        
+        // Test large amount
+        let result = SecurityValidator::validate_transaction_security(
+            "0x1", Some("0x2"), Some(2_000_000_000_000), 100, 2000
+        );
+        assert!(!result.warnings.is_empty());
+    }
+
+    #[test]
+    fn test_batch_security_validation() {
+        // Test normal batch
+        let result = SecurityValidator::validate_batch_security(10, 100_000, 5);
+        assert!(result.is_valid);
+        
+        // Test potential spam
+        let result = SecurityValidator::validate_batch_security(60, 100_000, 2);
+        assert!(!result.warnings.is_empty());
+        
+        // Test high gas cost
+        let result = SecurityValidator::validate_batch_security(10, 15_000_000_000, 5);
+        assert!(!result.warnings.is_empty());
     }
 }

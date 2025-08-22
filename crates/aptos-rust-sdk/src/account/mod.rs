@@ -52,6 +52,7 @@
 pub mod account_manager;
 pub mod single_key;
 pub mod multi_key;
+pub mod secp256k1_key;
 pub mod errors;
 
 #[cfg(test)]
@@ -60,6 +61,7 @@ mod integration_tests;
 pub use account_manager::AccountManager;
 pub use single_key::SingleKeyAccount;
 pub use multi_key::MultiKeyAccount;
+pub use secp256k1_key::Secp256k1Account;
 pub use errors::*;
 
 use aptos_rust_sdk_types::api_types::address::AccountAddress;

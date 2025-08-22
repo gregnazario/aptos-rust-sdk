@@ -85,7 +85,7 @@ pub struct CreateAccountResponse {
 }
 
 /// Account balance information for multiple coin types
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AccountBalances {
     /// Account address
     pub address: AccountAddress,

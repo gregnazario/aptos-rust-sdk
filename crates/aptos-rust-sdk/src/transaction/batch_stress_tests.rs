@@ -10,7 +10,7 @@ mod stress_tests {
     use crate::client::config::AptosNetwork;
     use aptos_rust_sdk_types::api_types::batch::{
         BatchTransactionBuilder, BatchPriority, BatchConfig, RetryPolicy,
-        BatchTransactionRequest, BatchStatus, BatchStatusResponse, BatchProgress
+        BatchStatus, BatchStatusResponse, BatchProgress
     };
     use std::time::{Duration, Instant};
     use std::sync::Arc;

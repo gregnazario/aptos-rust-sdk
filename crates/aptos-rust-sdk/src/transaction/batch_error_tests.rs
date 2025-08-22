@@ -13,7 +13,6 @@ mod error_tests {
         BatchStatus, BatchStatusResponse, BatchProgress, TransactionExecutionStatus,
         TransactionExecutionResult
     };
-    use std::time::Duration;
 
     /// Test helper to create a client
     fn create_test_client() -> crate::client::rest_api::AptosFullnodeClient {

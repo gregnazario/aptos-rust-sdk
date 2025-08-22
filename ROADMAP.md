@@ -70,11 +70,11 @@ The goal is to transform the current basic Rust SDK into a comprehensive toolkit
   - [x] Test transaction building with new API
   - [x] Add integration tests with local testnet
 
-- [ ] **Step 10: Update CLAUDE.md with new architecture documentation**
-  - [ ] Document new account management patterns
-  - [ ] Add transaction builder usage examples
-  - [ ] Update development commands for running new tests
-  - [ ] Document error handling patterns
+- [x] **Step 10: Update CLAUDE.md with new architecture documentation**
+  - [x] Document new account management patterns
+  - [x] Add transaction builder usage examples
+  - [x] Update development commands for running new tests
+  - [x] Document error handling patterns
 
 ## Phase 2: Enhanced Capabilities (Weeks 5-8)
 

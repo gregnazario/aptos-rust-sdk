@@ -5,7 +5,7 @@
 
 #[cfg(test)]
 mod tests {
-    use super::super::batch_manager::{BatchTransactionManager, BatchManagerBuilder, BatchStatistics};
+    use super::super::batch_manager::{BatchTransactionManager, BatchManagerBuilder};
     use crate::client::builder::AptosClientBuilder;
     use crate::client::config::AptosNetwork;
     use aptos_rust_sdk_types::api_types::batch::{
@@ -13,7 +13,6 @@ mod tests {
         BatchTransactionRequest, BatchStatus, BatchStatusResponse, BatchProgress,
         TransactionExecutionStatus, TransactionExecutionResult
     };
-    use aptos_rust_sdk_types::api_types::transaction::SignedTransaction;
     use std::time::Duration;
 
     /// Test helper to create a client

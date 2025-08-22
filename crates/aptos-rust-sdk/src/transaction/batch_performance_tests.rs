@@ -5,7 +5,7 @@
 
 #[cfg(test)]
 mod performance_tests {
-    use super::super::batch_manager::{BatchTransactionManager, BatchManagerBuilder};
+    use super::super::batch_manager::{BatchTransactionManager};
     use crate::client::builder::AptosClientBuilder;
     use crate::client::config::AptosNetwork;
     use aptos_rust_sdk_types::api_types::batch::{

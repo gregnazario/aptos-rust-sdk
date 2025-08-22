@@ -5,11 +5,11 @@
 
 #[cfg(test)]
 mod concurrency_tests {
-    use super::super::batch_manager::{BatchTransactionManager, BatchManagerBuilder};
+    use super::super::batch_manager::{BatchTransactionManager};
     use crate::client::builder::AptosClientBuilder;
     use crate::client::config::AptosNetwork;
     use aptos_rust_sdk_types::api_types::batch::{
-        BatchTransactionBuilder, BatchPriority, BatchConfig, RetryPolicy,
+        BatchTransactionBuilder, BatchPriority,
         BatchStatus, BatchStatusResponse, BatchProgress
     };
     use std::sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}};

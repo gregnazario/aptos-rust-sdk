@@ -11,7 +11,7 @@ mod integration_tests {
     use aptos_rust_sdk_types::api_types::batch::{
         BatchTransactionBuilder, BatchPriority, BatchConfig, BatchStatus,
         BatchStatusResponse, BatchProgress, TransactionExecutionResult,
-        TransactionExecutionStatus, BatchTransactionRequest
+        TransactionExecutionStatus
     };
     use std::time::Duration;
 

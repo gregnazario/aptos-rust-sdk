@@ -1,9 +1,6 @@
 //! Extended account data types for comprehensive account operations
 
-use crate::api_types::{
-    address::AccountAddress,
-    type_tag::TypeTag,
-};
+use crate::api_types::{address::AccountAddress, type_tag::TypeTag};
 use serde::{Deserialize, Serialize};
 
 /// Account information including metadata and state
@@ -159,7 +156,7 @@ mod tests {
     fn test_account_module_with_abi() {
         let bytecode = vec![0x1, 0x2, 0x3, 0x4];
         let abi = serde_json::json!({"functions": ["test"]});
-        
+
         let module = AccountModule {
             bytecode: bytecode.clone(),
             abi: Some(abi.clone()),
@@ -172,7 +169,7 @@ mod tests {
     #[test]
     fn test_account_module_without_abi() {
         let bytecode = vec![0xa, 0xb, 0xc];
-        
+
         let module = AccountModule {
             bytecode: bytecode.clone(),
             abi: None,
@@ -288,15 +285,24 @@ mod tests {
 
         assert_eq!(response.address, address);
         assert_eq!(response.transaction_hash, "0xabc123");
-        assert_eq!(response.funding_transaction_hash, Some("0xdef456".to_string()));
+        assert_eq!(
+            response.funding_transaction_hash,
+            Some("0xdef456".to_string())
+        );
     }
 
     #[test]
     fn test_account_balances() {
         let address = AccountAddress::from_str("0x1").unwrap();
         let mut balances = std::collections::HashMap::new();
-        balances.insert("0x1::aptos_coin::AptosCoin".to_string(), "1000000000".to_string());
-        balances.insert("0x1::coin::Coin<TestCoin>".to_string(), "500000".to_string());
+        balances.insert(
+            "0x1::aptos_coin::AptosCoin".to_string(),
+            "1000000000".to_string(),
+        );
+        balances.insert(
+            "0x1::coin::Coin<TestCoin>".to_string(),
+            "500000".to_string(),
+        );
 
         let account_balances = AccountBalances {
             address,
@@ -312,7 +318,7 @@ mod tests {
     fn test_account_event() {
         let type_tag = crate::api_types::type_tag::TypeTag::U64;
         let data = serde_json::json!({"amount": 1000});
-        
+
         let event = AccountEvent {
             key: "0x1234".to_string(),
             sequence_number: 5,
@@ -334,10 +340,10 @@ mod tests {
             sequence_number: 10,
             authentication_key: "test_key".to_string(),
         };
-        
+
         let mut balance_map = std::collections::HashMap::new();
         balance_map.insert("APT".to_string(), "1000000".to_string());
-        
+
         let balances = AccountBalances {
             address,
             balances: balance_map,
@@ -361,7 +367,7 @@ mod tests {
     #[test]
     fn test_serde_round_trip_all_types() {
         let address = AccountAddress::from_str("0x1").unwrap();
-        
+
         // Test EventFilterParams
         let filter_params = EventFilterParams {
             event_type: Some("test".to_string()),
@@ -399,7 +405,7 @@ mod tests {
             vm_status: None,
             timestamp: Some(u64::MAX),
         };
-        
+
         let serialized = serde_json::to_string(&tx).unwrap();
         let deserialized: AccountTransaction = serde_json::from_str(&serialized).unwrap();
         assert_eq!(tx.version, deserialized.version);
@@ -410,9 +416,9 @@ mod tests {
             address: AccountAddress::from_str("0x1").unwrap(),
             balances: std::collections::HashMap::new(),
         };
-        
+
         assert!(balances.balances.is_empty());
-        
+
         let serialized = serde_json::to_string(&balances).unwrap();
         let _: AccountBalances = serde_json::from_str(&serialized).unwrap();
     }

@@ -12,10 +12,10 @@ use thiserror::Error;
 pub enum ConversionError {
     #[error("Serialization failed: {message}")]
     SerializationFailed { message: String },
-    
+
     #[error("Unsupported type: {type_name}")]
     UnsupportedType { type_name: String },
-    
+
     #[error("Value out of range for target type: {value}")]
     ValueOutOfRange { value: String },
 }
@@ -129,22 +129,20 @@ impl ArgumentConverter {
             .map_err(|e| anyhow::anyhow!("Invalid address format: {}", e))?;
         account_address.into_transaction_argument()
     }
-    
+
     /// Convert a coin amount (with decimals) to the base units expected by Move
     pub fn coin_amount(amount: f64, decimals: u8) -> AptosResult<Vec<u8>> {
         let multiplier = 10u64.pow(decimals as u32);
         let base_amount = (amount * multiplier as f64) as u64;
         base_amount.into_transaction_argument()
     }
-    
+
     /// Convert a vector of strings to a vector of byte vectors
     pub fn string_vector(strings: Vec<String>) -> AptosResult<Vec<u8>> {
-        let byte_vectors: Vec<Vec<u8>> = strings.into_iter()
-            .map(|s| s.into_bytes())
-            .collect();
+        let byte_vectors: Vec<Vec<u8>> = strings.into_iter().map(|s| s.into_bytes()).collect();
         Ok(aptos_bcs::to_bytes(&byte_vectors)?)
     }
-    
+
     /// Convert an optional value (None becomes empty bytes)
     pub fn optional<T>(value: Option<T>) -> AptosResult<Vec<u8>>
     where
@@ -173,63 +171,63 @@ macro_rules! impl_transaction_argument {
 mod tests {
     use super::*;
     use aptos_rust_sdk_types::api_types::address::AccountAddress;
-    
+
     #[test]
     fn test_basic_type_conversions() {
         // Test primitive types
         assert!(42u8.into_transaction_argument().is_ok());
         assert!(1000u64.into_transaction_argument().is_ok());
         assert!(true.into_transaction_argument().is_ok());
-        
+
         // Test address
         let addr = AccountAddress::ZERO;
         assert!(addr.into_transaction_argument().is_ok());
-        
+
         // Test string
         assert!("hello".into_transaction_argument().is_ok());
         assert!(String::from("world").into_transaction_argument().is_ok());
-        
+
         // Test byte vector
         let byte_vec = vec![1u8, 2, 3, 4];
         assert!(byte_vec.into_transaction_argument().is_ok());
     }
-    
+
     #[test]
     fn test_vector_conversions() {
         let numbers = vec![1u64, 2u64, 3u64];
         assert!(numbers.into_transaction_argument().is_ok());
-        
+
         let addresses = vec![AccountAddress::ZERO, AccountAddress::ONE];
         assert!(addresses.into_transaction_argument().is_ok());
-        
+
         let strings = vec!["hello".to_string(), "world".to_string()];
         assert!(strings.into_transaction_argument().is_ok());
     }
-    
+
     #[test]
     fn test_argument_converter() {
         // Test address conversion
         assert!(ArgumentConverter::address_from_string("0x1").is_ok());
-        
+
         // Test coin amount conversion
         let amount = ArgumentConverter::coin_amount(1.5, 8).unwrap();
         assert!(!amount.is_empty());
-        
+
         // Test string vector
         let strings = vec!["hello".to_string(), "world".to_string()];
         assert!(ArgumentConverter::string_vector(strings).is_ok());
-        
+
         // Test optional
         assert!(ArgumentConverter::optional(Some(42u64)).is_ok());
         assert!(ArgumentConverter::optional::<u64>(None).is_ok());
     }
-    
+
     #[test]
     fn test_serialization_roundtrip() {
         // Test that we can serialize and the output is reasonable
         let value = 42u64;
         let serialized_bytes = value.into_transaction_argument().unwrap();
-        
+
         // Should be able to deserialize back
         let deserialized: u64 = aptos_bcs::from_bytes(&serialized_bytes).unwrap();
         assert_eq!(value, deserialized);

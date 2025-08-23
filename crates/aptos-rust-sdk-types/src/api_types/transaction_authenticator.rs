@@ -881,12 +881,21 @@ impl SingleKeyAuthenticator {
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum AnySignature {
-    Ed25519 { signature: Ed25519Signature },
+    Ed25519 {
+        signature: Ed25519Signature,
+    },
+    Secp256k1Ecdsa {
+        signature: aptos_crypto::secp256k1_ecdsa::Signature,
+    },
 }
 
 impl AnySignature {
     pub fn ed25519(signature: Ed25519Signature) -> Self {
         Self::Ed25519 { signature }
+    }
+
+    pub fn secp256k1_ecdsa(signature: aptos_crypto::secp256k1_ecdsa::Signature) -> Self {
+        Self::Secp256k1Ecdsa { signature }
     }
 
     pub fn verify<T: Serialize + Hash>(
@@ -897,20 +906,43 @@ impl AnySignature {
         match (self, public_key) {
             (Self::Ed25519 { .. }, AnyPublicKey::Ed25519 { .. }) => {
                 //signature.verify(message, public_key)
-                unimplemented!()
+                unimplemented!("Ed25519 signature verification")
             }
+            (
+                Self::Secp256k1Ecdsa { signature: _ },
+                AnyPublicKey::Secp256k1Ecdsa { public_key: _ },
+            ) => {
+                // TODO: Implement secp256k1 verification
+                unimplemented!("secp256k1 signature verification")
+            }
+            // Mismatched signature and key types
+            (Self::Ed25519 { .. }, AnyPublicKey::Secp256k1Ecdsa { .. }) => Err(anyhow::anyhow!(
+                "Cannot verify Ed25519 signature with secp256k1 public key"
+            )),
+            (Self::Secp256k1Ecdsa { .. }, AnyPublicKey::Ed25519 { .. }) => Err(anyhow::anyhow!(
+                "Cannot verify secp256k1 signature with Ed25519 public key"
+            )),
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum AnyPublicKey {
-    Ed25519 { public_key: Ed25519PublicKey },
+    Ed25519 {
+        public_key: Ed25519PublicKey,
+    },
+    Secp256k1Ecdsa {
+        public_key: aptos_crypto::secp256k1_ecdsa::PublicKey,
+    },
 }
 
 impl AnyPublicKey {
     pub fn ed25519(public_key: Ed25519PublicKey) -> Self {
         Self::Ed25519 { public_key }
+    }
+
+    pub fn secp256k1_ecdsa(public_key: aptos_crypto::secp256k1_ecdsa::PublicKey) -> Self {
+        Self::Secp256k1Ecdsa { public_key }
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {

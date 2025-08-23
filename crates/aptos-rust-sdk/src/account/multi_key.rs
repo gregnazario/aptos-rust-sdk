@@ -29,7 +29,6 @@
 //! ).unwrap();
 //! ```
 
-use aptos_crypto::SigningKey;
 use super::{Account, AccountError, AccountResult};
 use crate::validation::KeyValidator;
 use aptos_crypto::{
@@ -38,10 +37,7 @@ use aptos_crypto::{
     Signature as CryptoSignature,
 };
 use aptos_rust_sdk_types::{
-    api_types::{
-        address::AccountAddress,
-        transaction_authenticator::AuthenticationKey,
-    },
+    api_types::{address::AccountAddress, transaction_authenticator::AuthenticationKey},
     AptosResult,
 };
 use serde::{Deserialize, Serialize};
@@ -127,10 +123,7 @@ impl MultiKeyAccount {
     /// // Create a 2-of-3 multi-key account
     /// let account = MultiKeyAccount::new(vec![key1, key2, key3], 2)?;
     /// ```
-    pub fn new(
-        private_keys: Vec<Ed25519PrivateKey>,
-        threshold: u8,
-    ) -> AccountResult<Self> {
+    pub fn new(private_keys: Vec<Ed25519PrivateKey>, threshold: u8) -> AccountResult<Self> {
         // Validate input parameters
         if private_keys.is_empty() {
             return Err(AccountError::Validation {
@@ -170,12 +163,12 @@ impl MultiKeyAccount {
         }
 
         // Create multi-key structures
-        let multi_private_key = MultiEd25519PrivateKey::new(private_keys, threshold)
-            .map_err(|e| AccountError::Management(
-                super::AccountManagementError::CreationFailed {
+        let multi_private_key =
+            MultiEd25519PrivateKey::new(private_keys, threshold).map_err(|e| {
+                AccountError::Management(super::AccountManagementError::CreationFailed {
                     reason: format!("Failed to create multi-key private key: {:?}", e),
-                }
-            ))?;
+                })
+            })?;
 
         let multi_public_key = MultiEd25519PublicKey::from(&multi_private_key);
 
@@ -251,12 +244,11 @@ impl MultiKeyAccount {
             }
         }
 
-        let multi_public_key = MultiEd25519PublicKey::new(public_keys, threshold)
-            .map_err(|e| AccountError::Management(
-                super::AccountManagementError::CreationFailed {
-                    reason: format!("Failed to create multi-key public key: {:?}", e),
-                }
-            ))?;
+        let multi_public_key = MultiEd25519PublicKey::new(public_keys, threshold).map_err(|e| {
+            AccountError::Management(super::AccountManagementError::CreationFailed {
+                reason: format!("Failed to create multi-key public key: {:?}", e),
+            })
+        })?;
 
         let auth_key = AuthenticationKey::multi_ed25519(&multi_public_key);
         let address = auth_key.account_address();
@@ -302,7 +294,11 @@ impl MultiKeyAccount {
     /// # Returns
     ///
     /// A `PartialSignature` that can be combined with others.
-    pub fn sign_with_key(&self, message: &[u8], key_index: usize) -> AccountResult<PartialSignature> {
+    pub fn sign_with_key(
+        &self,
+        _message: &[u8],
+        _key_index: usize,
+    ) -> AccountResult<PartialSignature> {
         unimplemented!("TODO");
         /*let private_key = self.private_key.as_ref()
             .ok_or_else(|| AccountError::Authentication(
@@ -313,7 +309,7 @@ impl MultiKeyAccount {
 
         if key_index >= private_key.private_keys().len() {
             return Err(AccountError::Validation {
-                message: format!("Key index {} out of bounds (max: {})", 
+                message: format!("Key index {} out of bounds (max: {})",
                     key_index, private_key.private_keys().len() - 1),
             });
         }
@@ -360,7 +356,7 @@ impl MultiKeyAccount {
         message: &[u8],
     ) -> AccountResult<Vec<u8>> {
         let mut signature_set = self.start_partial_signature(message);
-        
+
         for partial in partial_signatures {
             signature_set.add_signature(partial, &self.public_key)?;
         }
@@ -373,17 +369,17 @@ impl Account for MultiKeyAccount {
     fn address(&self) -> AccountAddress {
         self.address
     }
-    
+
     fn auth_key(&self) -> AuthenticationKey {
         self.auth_key
     }
-    
+
     /// Sign a message using the multi-key account
     ///
     /// This method signs the message with all available private keys and
     /// returns a complete multi-signature. For partial signing scenarios,
     /// use `sign_with_key` instead.
-    fn sign_message(&self, message: &[u8]) -> AptosResult<Vec<u8>> {
+    fn sign_message(&self, _message: &[u8]) -> AptosResult<Vec<u8>> {
         //let private_key = self.private_key.as_ref()
         //    .ok_or_else(|| anyhow::anyhow!("Account has no private keys for signing"))?;
 
@@ -391,13 +387,13 @@ impl Account for MultiKeyAccount {
         //Ok(signature.to_bytes().to_vec())
         unimplemented!("TODO");
     }
-    
+
     /// Verify a multi-signature against this account's public keys
     fn verify_signature(&self, message: &[u8], signature: &[u8]) -> AptosResult<bool> {
         let multi_signature = MultiEd25519Signature::try_from(signature)
             .map_err(|e| anyhow::anyhow!("Invalid multi-signature format: {:?}", e))?;
 
-        match multi_signature.verify(message, &self.public_key) {
+        match multi_signature.verify_arbitrary_msg(message, &self.public_key) {
             Ok(_) => Ok(true),
             Err(_) => Ok(false),
         }
@@ -434,9 +430,16 @@ impl PartialSignatureSet {
         multi_public_key: &MultiEd25519PublicKey,
     ) -> AccountResult<()> {
         // Check if we already have a signature from this key
-        if self.signatures.iter().any(|s| s.key_index == partial.key_index) {
+        if self
+            .signatures
+            .iter()
+            .any(|s| s.key_index == partial.key_index)
+        {
             return Err(AccountError::Validation {
-                message: format!("Already have signature from key index {}", partial.key_index),
+                message: format!(
+                    "Already have signature from key index {}",
+                    partial.key_index
+                ),
             });
         }
 
@@ -457,21 +460,24 @@ impl PartialSignatureSet {
             return Err(AccountError::Authentication(
                 super::AuthenticationError::Failed {
                     reason: "Public key mismatch for partial signature".to_string(),
-                }
+                },
             ));
         }
 
         // Verify the signature
-        match partial.signature.verify(&self.message, &partial.public_key) {
+        match partial
+            .signature
+            .verify_arbitrary_msg(&self.message, &partial.public_key)
+        {
             Ok(_) => {
                 self.signatures.push(partial);
                 Ok(())
-            },
+            }
             Err(_) => Err(AccountError::Authentication(
                 super::AuthenticationError::Failed {
                     reason: "Invalid partial signature".to_string(),
-                }
-            ))
+                },
+            )),
         }
     }
 
@@ -506,24 +512,28 @@ impl PartialSignatureSet {
                         self.signatures.len(),
                         self.threshold
                     ),
-                }
+                },
             ));
         }
 
         // Sort signatures by key index and create bitmap
-        let mut signatures_with_indices: Vec<_> = self.signatures.into_iter()
+        let mut signatures_with_indices: Vec<_> = self
+            .signatures
+            .into_iter()
             .map(|s| (s.signature, s.key_index))
             .collect();
         signatures_with_indices.sort_by_key(|(_, index)| *index);
 
-        let signature_pairs: Vec<_> = signatures_with_indices.into_iter().collect();
+        let signature_pairs: Vec<_> = signatures_with_indices
+            .into_iter()
+            .map(|(sig, idx)| (sig, idx as u8))
+            .collect();
 
-        let multi_signature = MultiEd25519Signature::new(signature_pairs)
-            .map_err(|e| AccountError::Authentication(
-                super::AuthenticationError::Failed {
-                    reason: format!("Failed to create multi-signature: {:?}", e),
-                }
-            ))?;
+        let multi_signature = MultiEd25519Signature::new(signature_pairs).map_err(|e| {
+            AccountError::Authentication(super::AuthenticationError::Failed {
+                reason: format!("Failed to create multi-signature: {:?}", e),
+            })
+        })?;
 
         Ok(multi_signature.to_bytes().to_vec())
     }
@@ -534,7 +544,7 @@ mod tests {
     use super::*;
     use aptos_crypto::{ed25519::Ed25519PrivateKey, Uniform};
     use rand::thread_rng;
-    
+
     #[test]
     fn test_multi_key_account_creation() {
         let mut rng = thread_rng();
@@ -554,7 +564,7 @@ mod tests {
     #[test]
     fn test_multi_key_account_validation() {
         let mut rng = thread_rng();
-        
+
         // Test empty keys
         let result = MultiKeyAccount::new(vec![], 1);
         assert!(result.is_err());
@@ -577,8 +587,9 @@ mod tests {
             Ed25519PrivateKey::generate(&mut rng),
             Ed25519PrivateKey::generate(&mut rng),
         ];
-        
-        let public_keys: Vec<_> = private_keys.iter()
+
+        let public_keys: Vec<_> = private_keys
+            .iter()
             .map(|pk| Ed25519PublicKey::from(pk))
             .collect();
 
@@ -606,7 +617,9 @@ mod tests {
         assert!(is_valid);
 
         // Test with wrong message
-        let is_valid = account.verify_signature(b"wrong message", &signature).unwrap();
+        let is_valid = account
+            .verify_signature(b"wrong message", &signature)
+            .unwrap();
         assert!(!is_valid);
     }
 
@@ -627,10 +640,9 @@ mod tests {
         let partial2 = account.sign_with_key(message, 1).unwrap();
 
         // Combine them
-        let combined_sig = account.combine_partial_signatures(
-            vec![partial1, partial2],
-            message
-        ).unwrap();
+        let combined_sig = account
+            .combine_partial_signatures(vec![partial1, partial2], message)
+            .unwrap();
 
         // Verify combined signature
         let is_valid = account.verify_signature(message, &combined_sig).unwrap();
@@ -656,13 +668,17 @@ mod tests {
 
         // Add first signature
         let partial1 = account.sign_with_key(message, 0).unwrap();
-        sig_set.add_signature(partial1, &account.public_key).unwrap();
+        sig_set
+            .add_signature(partial1, &account.public_key)
+            .unwrap();
         assert!(!sig_set.is_complete());
         assert_eq!(sig_set.signature_count(), 1);
 
         // Add second signature
         let partial2 = account.sign_with_key(message, 1).unwrap();
-        sig_set.add_signature(partial2, &account.public_key).unwrap();
+        sig_set
+            .add_signature(partial2, &account.public_key)
+            .unwrap();
         assert!(sig_set.is_complete());
         assert_eq!(sig_set.signature_count(), 2);
 
@@ -685,10 +701,12 @@ mod tests {
 
         let mut sig_set = account.start_partial_signature(message);
         let partial = account.sign_with_key(message, 0).unwrap();
-        
+
         // Add first signature
-        sig_set.add_signature(partial.clone(), &account.public_key).unwrap();
-        
+        sig_set
+            .add_signature(partial.clone(), &account.public_key)
+            .unwrap();
+
         // Try to add same key index again - should fail
         let result = sig_set.add_signature(partial, &account.public_key);
         assert!(result.is_err());
@@ -723,16 +741,20 @@ mod tests {
         let message = b"insufficient test";
 
         let mut sig_set = account.start_partial_signature(message);
-        
+
         // Add only 2 signatures
         let partial1 = account.sign_with_key(message, 0).unwrap();
         let partial2 = account.sign_with_key(message, 1).unwrap();
-        
-        sig_set.add_signature(partial1, &account.public_key).unwrap();
-        sig_set.add_signature(partial2, &account.public_key).unwrap();
-        
+
+        sig_set
+            .add_signature(partial1, &account.public_key)
+            .unwrap();
+        sig_set
+            .add_signature(partial2, &account.public_key)
+            .unwrap();
+
         assert!(!sig_set.is_complete());
-        
+
         // Try to finalize - should fail
         let result = sig_set.finalize();
         assert!(result.is_err());
@@ -745,17 +767,18 @@ mod tests {
             Ed25519PrivateKey::generate(&mut rng),
             Ed25519PrivateKey::generate(&mut rng),
         ];
-        
-        let public_keys: Vec<_> = private_keys.iter()
+
+        let public_keys: Vec<_> = private_keys
+            .iter()
             .map(|pk| Ed25519PublicKey::from(pk))
             .collect();
 
         let watch_account = MultiKeyAccount::from_public_keys(public_keys, 1).unwrap();
-        
+
         let message = b"watch only test";
         let result = watch_account.sign_message(message);
         assert!(result.is_err());
-        
+
         let result = watch_account.sign_with_key(message, 0);
         assert!(result.is_err());
     }

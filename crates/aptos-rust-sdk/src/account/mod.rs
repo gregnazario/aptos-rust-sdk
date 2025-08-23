@@ -1,5 +1,5 @@
 //! Account management module for the Aptos Rust SDK
-//! 
+//!
 //! This module provides comprehensive account management capabilities with enhanced
 //! error handling, validation, and recovery mechanisms. It supports multiple
 //! authentication schemes and provides a unified interface for account operations.
@@ -42,7 +42,7 @@
 //!
 //! let manager = AccountManager::new();
 //! let account = manager.generate_single_key_account().unwrap();
-//! 
+//!
 //! let message = b"Hello, Aptos!";
 //! let signature = account.sign_message(message).unwrap();
 //! let is_valid = account.verify_signature(message, &signature).unwrap();
@@ -50,18 +50,20 @@
 //! ```
 
 pub mod account_manager;
-pub mod single_key;
 pub mod multi_key;
 pub mod secp256k1_key;
+pub mod single_key;
+
 pub mod errors;
 
 #[cfg(test)]
 mod integration_tests;
 
 pub use account_manager::AccountManager;
-pub use single_key::SingleKeyAccount;
 pub use multi_key::MultiKeyAccount;
 pub use secp256k1_key::Secp256k1Account;
+pub use single_key::SingleKeyAccount;
+
 pub use errors::*;
 
 use aptos_rust_sdk_types::api_types::address::AccountAddress;
@@ -111,7 +113,7 @@ pub trait Account {
     ///
     /// The account's [`AccountAddress`] which can be used in transactions and queries.
     fn address(&self) -> AccountAddress;
-    
+
     /// Get the authentication key for this account
     ///
     /// The authentication key is used to derive the account address and verify
@@ -123,7 +125,7 @@ pub trait Account {
     ///
     /// The account's [`AuthenticationKey`] used for address derivation and verification.
     fn auth_key(&self) -> AuthenticationKey;
-    
+
     /// Sign a message with this account's private key(s)
     ///
     /// Creates a cryptographic signature over the provided message using the
@@ -156,7 +158,7 @@ pub trait Account {
     /// let signature = account.sign_message(b"Hello, Aptos!").unwrap();
     /// ```
     fn sign_message(&self, message: &[u8]) -> AptosResult<Vec<u8>>;
-    
+
     /// Verify a signature against this account's public key(s)
     ///
     /// Verifies that the provided signature was created by this account's private
@@ -186,7 +188,7 @@ pub trait Account {
     ///
     /// let manager = AccountManager::new();
     /// let account = manager.generate_single_key_account().unwrap();
-    /// 
+    ///
     /// let message = b"Hello, Aptos!";
     /// let signature = account.sign_message(message).unwrap();
     /// let is_valid = account.verify_signature(message, &signature).unwrap();

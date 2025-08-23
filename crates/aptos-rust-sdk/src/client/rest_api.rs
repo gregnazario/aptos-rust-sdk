@@ -3,19 +3,16 @@ use crate::client::config::AptosNetwork;
 use crate::client::response::{FullnodeResponse, ParsableResponse};
 use aptos_rust_sdk_types::api_types::account::AccountResource;
 use aptos_rust_sdk_types::api_types::account_data::{
-    AccountInfo, AccountModule, AccountEvent, AccountTransaction, 
-    AccountBalances, AccountSummary, CreateAccountRequest, CreateAccountResponse,
-    EventFilterParams, TransactionHistoryParams
+    AccountBalances, AccountEvent, AccountInfo, AccountModule, AccountSummary, AccountTransaction,
+    CreateAccountRequest, CreateAccountResponse, EventFilterParams, TransactionHistoryParams,
 };
 use aptos_rust_sdk_types::api_types::batch::{
-    BatchTransactionRequest, BatchTransactionResponse, BatchStatusRequest, 
-    BatchStatusResponse, BatchConfig
+    BatchConfig, BatchStatusRequest, BatchStatusResponse, BatchTransactionRequest,
+    BatchTransactionResponse,
 };
 use aptos_rust_sdk_types::api_types::transaction::SignedTransaction;
 use aptos_rust_sdk_types::api_types::view::ViewRequest;
-use aptos_rust_sdk_types::mime_types::{
-    ACCEPT_BCS, BCS_SIGNED_TRANSACTION, JSON,
-};
+use aptos_rust_sdk_types::mime_types::{ACCEPT_BCS, BCS_SIGNED_TRANSACTION, JSON};
 use aptos_rust_sdk_types::state::State;
 use aptos_rust_sdk_types::AptosResult;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
@@ -186,7 +183,8 @@ impl AptosFullnodeClient {
         address: &str,
         module_name: &str,
     ) -> AptosResult<FullnodeResponse<AccountModule>> {
-        let url = self.build_rest_path(&format!("v1/accounts/{}/module/{}", address, module_name))?;
+        let url =
+            self.build_rest_path(&format!("v1/accounts/{}/module/{}", address, module_name))?;
         self.rest_get(url).await
     }
 
@@ -197,11 +195,12 @@ impl AptosFullnodeClient {
         event_handle: &str,
         params: Option<EventFilterParams>,
     ) -> AptosResult<FullnodeResponse<Vec<AccountEvent>>> {
-        let mut url = self.build_rest_path(&format!("v1/accounts/{}/events/{}", address, event_handle))?;
-        
+        let mut url =
+            self.build_rest_path(&format!("v1/accounts/{}/events/{}", address, event_handle))?;
+
         if let Some(filter_params) = params {
             let mut query_pairs = url.query_pairs_mut();
-            
+
             if let Some(start) = filter_params.start {
                 query_pairs.append_pair("start", &start.to_string());
             }
@@ -209,7 +208,7 @@ impl AptosFullnodeClient {
                 query_pairs.append_pair("limit", &limit.to_string());
             }
         }
-        
+
         self.rest_get(url).await
     }
 
@@ -220,10 +219,10 @@ impl AptosFullnodeClient {
         params: Option<TransactionHistoryParams>,
     ) -> AptosResult<FullnodeResponse<Vec<AccountTransaction>>> {
         let mut url = self.build_rest_path(&format!("v1/accounts/{}/transactions", address))?;
-        
+
         if let Some(history_params) = params {
             let mut query_pairs = url.query_pairs_mut();
-            
+
             if let Some(start) = history_params.start {
                 query_pairs.append_pair("start", &start.to_string());
             }
@@ -231,7 +230,7 @@ impl AptosFullnodeClient {
                 query_pairs.append_pair("limit", &limit.to_string());
             }
         }
-        
+
         self.rest_get(url).await
     }
 
@@ -243,13 +242,13 @@ impl AptosFullnodeClient {
         // This would typically query multiple coin types
         // For now, we'll implement it as a view function call to get primary balance
         // In a full implementation, this would iterate over known coin types
-        
+
         let url = self.build_rest_path(&format!("v1/accounts/{}/resources", address))?;
         let resources: FullnodeResponse<Vec<AccountResource>> = self.rest_get(url).await?;
-        
+
         // Process resources to extract balance information
         let mut balances = std::collections::HashMap::new();
-        
+
         for resource in resources.inner() {
             if resource.type_.contains("0x1::coin::CoinStore") {
                 // Extract coin type and balance from resource data
@@ -264,13 +263,18 @@ impl AptosFullnodeClient {
                 }
             }
         }
-        
+
         let account_balances = AccountBalances {
-            address: address.parse().map_err(|_| anyhow::anyhow!("Invalid address"))?,
+            address: address
+                .parse()
+                .map_err(|_| anyhow::anyhow!("Invalid address"))?,
             balances,
         };
-        
-        Ok(FullnodeResponse::new(account_balances, resources.state().clone()))
+
+        Ok(FullnodeResponse::new(
+            account_balances,
+            resources.state().clone(),
+        ))
     }
 
     /// Get comprehensive account summary
@@ -282,30 +286,36 @@ impl AptosFullnodeClient {
         let account_info = self.get_account_info(address).await?;
         let state = account_info.state().clone();
         let info = account_info.into_inner();
-        
+
         // Fetch account balances
         let account_balances = self.get_account_balances(address).await?;
         let balances = account_balances.into_inner();
-        
+
         // Fetch recent transactions count (last 10)
-        let recent_transactions = self.get_account_transactions(
-            address, 
-            Some(TransactionHistoryParams { start: None, limit: Some(10) })
-        ).await?;
-        
+        let recent_transactions = self
+            .get_account_transactions(
+                address,
+                Some(TransactionHistoryParams {
+                    start: None,
+                    limit: Some(10),
+                }),
+            )
+            .await?;
+
         // Fetch modules count
         let modules = self.get_account_modules(address).await?;
-        
+
         let summary = AccountSummary {
             info,
-            balances, 
+            balances,
             recent_transaction_count: recent_transactions.inner().len() as u64,
             modules_count: modules.inner().len() as u64,
-            last_transaction_timestamp: recent_transactions.inner()
+            last_transaction_timestamp: recent_transactions
+                .inner()
                 .first()
                 .and_then(|tx| tx.timestamp),
         };
-        
+
         Ok(FullnodeResponse::new(summary, state))
     }
 
@@ -380,15 +390,17 @@ impl AptosFullnodeClient {
 
         let response = self.view_function(view_request).await?;
         let result = response.into_inner();
-        
+
         if let Some(array) = result.as_array() {
             if let Some(seq_value) = array.first() {
                 if let Some(seq_str) = seq_value.as_str() {
-                    return seq_str.parse().map_err(|e| anyhow::anyhow!("Failed to parse sequence number: {}", e).into());
+                    return seq_str.parse().map_err(|e| {
+                        anyhow::anyhow!("Failed to parse sequence number: {}", e).into()
+                    });
                 }
             }
         }
-        
+
         Err(anyhow::anyhow!("Failed to get sequence number").into())
     }
 
@@ -402,7 +414,7 @@ impl AptosFullnodeClient {
 
         let response = self.view_function(view_request).await?;
         let result = response.into_inner();
-        
+
         if let Some(array) = result.as_array() {
             if let Some(auth_key_value) = array.first() {
                 if let Some(auth_key_str) = auth_key_value.as_str() {
@@ -410,12 +422,12 @@ impl AptosFullnodeClient {
                 }
             }
         }
-        
+
         Err(anyhow::anyhow!("Failed to get authentication key").into())
     }
 
     // ===========================
-    // Batch Transaction Operations  
+    // Batch Transaction Operations
     // ===========================
 
     /// Submit multiple transactions as a batch
@@ -447,10 +459,10 @@ impl AptosFullnodeClient {
             let client = self.clone();
             async move { client.submit_transaction(tx).await }
         });
-        
+
         // Use tokio's join_all for proper concurrent execution
         let results: Vec<_> = futures::future::join_all(futures).await;
-        
+
         Ok(results)
     }
 
@@ -464,7 +476,7 @@ impl AptosFullnodeClient {
             batch_id: batch_id.to_string(),
             include_transaction_details: include_details,
         };
-        
+
         let url = self.build_rest_path(&format!("v1/transactions/batch/{}/status", batch_id))?;
         let response = self
             .rest_client
@@ -531,15 +543,15 @@ impl AptosFullnodeClient {
         for _poll_count in 0..max_polls {
             let status_response = self.get_batch_status(batch_id, true).await?;
             let status = status_response.into_inner();
-            
+
             if status.is_complete() {
                 return Ok(status);
             }
-            
+
             // Wait before next poll
             tokio::time::sleep(tokio::time::Duration::from_millis(poll_interval_ms)).await;
         }
-        
+
         Err(anyhow::anyhow!("Batch monitoring timed out after {} polls", max_polls).into())
     }
 

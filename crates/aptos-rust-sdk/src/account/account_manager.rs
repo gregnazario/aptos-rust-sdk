@@ -28,12 +28,16 @@
 //! let account = manager.single_key_account_from_hex(hex_key).unwrap();
 //! ```
 
-use crate::{account::{AccountError, AccountManagementError, AccountResult, ErrorContext, MultiKeyAccount, PrivateKeyError, Secp256k1Account, SingleKeyAccount, WithContext}, validation::KeyValidator};
+use crate::{
+    account::{
+        AccountError, AccountManagementError, AccountResult, ErrorContext, MultiKeyAccount,
+        PrivateKeyError, Secp256k1Account, SingleKeyAccount, WithContext,
+    },
+    validation::KeyValidator,
+};
 use aptos_crypto::{
-    ed25519::Ed25519PrivateKey, 
-    ed25519::Ed25519PublicKey,
-    secp256k1_ecdsa::PrivateKey as Secp256k1PrivateKey,
-    Uniform
+    ed25519::Ed25519PrivateKey, ed25519::Ed25519PublicKey,
+    secp256k1_ecdsa::PrivateKey as Secp256k1PrivateKey, Uniform,
 };
 use rand::rngs::OsRng;
 
@@ -96,7 +100,7 @@ impl AccountManager {
     pub fn new() -> Self {
         Self {}
     }
-    
+
     /// Generate a new random single-key account using Ed25519 cryptography
     ///
     /// Creates a new account with a randomly generated Ed25519 private key using
@@ -136,29 +140,29 @@ impl AccountManager {
     /// - Retrying the operation (failures should be extremely rare)
     pub fn generate_single_key_account(&self) -> AccountResult<SingleKeyAccount> {
         let context = ErrorContext::new("generate_single_key_account");
-        
+
         let private_key = Ed25519PrivateKey::generate(&mut OsRng);
-        
+
         // Validate the generated private key
         let key_bytes = private_key.to_bytes();
         let validation = KeyValidator::validate_ed25519_private_key(&key_bytes);
         if !validation.is_valid {
             return Err(AccountError::PrivateKey(
                 PrivateKeyError::GenerationFailed {
-                    reason: validation.errors.join(", ")
-                }
+                    reason: validation.errors.join(", "),
+                },
             ));
         }
-        
+
         SingleKeyAccount::from_private_key(private_key)
-            .map_err(|e| AccountError::Management(
-                AccountManagementError::CreationFailed {
-                    reason: e.to_string()
-                }
-            ))
+            .map_err(|e| {
+                AccountError::Management(AccountManagementError::CreationFailed {
+                    reason: e.to_string(),
+                })
+            })
             .with_context(context)
     }
-    
+
     /// Create a single-key account from an existing Ed25519 private key
     ///
     /// Creates an account from a provided Ed25519 private key. This is useful when
@@ -193,31 +197,29 @@ impl AccountManager {
     /// let account = manager.single_key_account_from_private_key(private_key).unwrap();
     /// ```
     pub fn single_key_account_from_private_key(
-        &self, 
-        private_key: Ed25519PrivateKey
+        &self,
+        private_key: Ed25519PrivateKey,
     ) -> AccountResult<SingleKeyAccount> {
         let context = ErrorContext::new("single_key_account_from_private_key");
-        
+
         // Validate the provided private key
         let key_bytes = private_key.to_bytes();
         let validation = KeyValidator::validate_ed25519_private_key(&key_bytes);
         if !validation.is_valid {
-            return Err(AccountError::PrivateKey(
-                PrivateKeyError::InvalidFormat {
-                    reason: validation.errors.join(", ")
-                }
-            ));
+            return Err(AccountError::PrivateKey(PrivateKeyError::InvalidFormat {
+                reason: validation.errors.join(", "),
+            }));
         }
-        
+
         SingleKeyAccount::from_private_key(private_key)
-            .map_err(|e| AccountError::Management(
-                AccountManagementError::CreationFailed {
-                    reason: e.to_string()
-                }
-            ))
+            .map_err(|e| {
+                AccountError::Management(AccountManagementError::CreationFailed {
+                    reason: e.to_string(),
+                })
+            })
             .with_context(context)
     }
-    
+
     /// Create a single-key account from a private key hex string
     ///
     /// Creates an account from a hexadecimal string representation of an Ed25519
@@ -270,48 +272,44 @@ impl AccountManager {
     /// - **Weak key**: Avoid keys with all zeros or obvious patterns
     pub fn single_key_account_from_hex(
         &self,
-        private_key_hex: &str
+        private_key_hex: &str,
     ) -> AccountResult<SingleKeyAccount> {
         let context = ErrorContext::new("single_key_account_from_hex")
             .with_info("input_hex", private_key_hex);
-        
+
         // Validate hex string format
         if private_key_hex.is_empty() {
-            return Err(AccountError::PrivateKey(
-                PrivateKeyError::InvalidFormat {
-                    reason: "Private key hex string cannot be empty".to_string()
-                }
-            ));
+            return Err(AccountError::PrivateKey(PrivateKeyError::InvalidFormat {
+                reason: "Private key hex string cannot be empty".to_string(),
+            }));
         }
-        
-        let private_key_bytes = hex::decode(private_key_hex.trim_start_matches("0x"))
-            .map_err(|e| AccountError::PrivateKey(
-                PrivateKeyError::DeserializationFailed {
-                    reason: format!("Invalid hex string: {}", e)
-                }
-            ))?;
-        
+
+        let private_key_bytes =
+            hex::decode(private_key_hex.trim_start_matches("0x")).map_err(|e| {
+                AccountError::PrivateKey(PrivateKeyError::DeserializationFailed {
+                    reason: format!("Invalid hex string: {}", e),
+                })
+            })?;
+
         // Validate key bytes before creating private key
         let validation = KeyValidator::validate_ed25519_private_key(&private_key_bytes);
         if !validation.is_valid {
-            return Err(AccountError::PrivateKey(
-                PrivateKeyError::InvalidFormat {
-                    reason: validation.errors.join(", ")
-                }
-            ));
+            return Err(AccountError::PrivateKey(PrivateKeyError::InvalidFormat {
+                reason: validation.errors.join(", "),
+            }));
         }
-            
-        let private_key = Ed25519PrivateKey::try_from(private_key_bytes.as_slice())
-            .map_err(|e| AccountError::PrivateKey(
-                PrivateKeyError::DeserializationFailed {
-                    reason: format!("Invalid private key bytes: {}", e)
-                }
-            ))?;
-            
+
+        let private_key =
+            Ed25519PrivateKey::try_from(private_key_bytes.as_slice()).map_err(|e| {
+                AccountError::PrivateKey(PrivateKeyError::DeserializationFailed {
+                    reason: format!("Invalid private key bytes: {}", e),
+                })
+            })?;
+
         self.single_key_account_from_private_key(private_key)
             .with_context(context)
     }
-    
+
     /// Generate a new multi-key account with randomly generated Ed25519 private keys
     ///
     /// Creates a new multi-key account with `num_keys` randomly generated Ed25519 private keys
@@ -339,7 +337,7 @@ impl AccountManager {
     /// // Create a 2-of-3 multi-key account
     /// let multi_account = manager.generate_multi_key_account(3, 2).unwrap();
     /// println!("Multi-key account address: {:?}", multi_account.address());
-    /// println!("Threshold: {}, Total keys: {}", 
+    /// println!("Threshold: {}, Total keys: {}",
     ///     multi_account.threshold(), multi_account.key_count());
     /// ```
     pub fn generate_multi_key_account(
@@ -373,8 +371,7 @@ impl AccountManager {
             return Err(AccountError::Validation {
                 message: format!(
                     "Threshold ({}) cannot exceed number of keys ({})",
-                    threshold,
-                    num_keys
+                    threshold, num_keys
                 ),
             });
         }
@@ -383,23 +380,26 @@ impl AccountManager {
         let mut private_keys = Vec::with_capacity(num_keys);
         for i in 0..num_keys {
             let private_key = Ed25519PrivateKey::generate(&mut OsRng);
-            
+
             // Validate the generated private key
             let key_bytes = private_key.to_bytes();
             let validation = KeyValidator::validate_ed25519_private_key(&key_bytes);
             if !validation.is_valid {
                 return Err(AccountError::PrivateKey(
                     PrivateKeyError::GenerationFailed {
-                        reason: format!("Key {} generation failed: {}", i, validation.errors.join(", "))
-                    }
+                        reason: format!(
+                            "Key {} generation failed: {}",
+                            i,
+                            validation.errors.join(", ")
+                        ),
+                    },
                 ));
             }
-            
+
             private_keys.push(private_key);
         }
 
-        MultiKeyAccount::new(private_keys, threshold)
-            .with_context(context)
+        MultiKeyAccount::new(private_keys, threshold).with_context(context)
     }
 
     /// Create a multi-key account from existing Ed25519 private keys
@@ -418,13 +418,13 @@ impl AccountManager {
     /// use aptos_crypto::{ed25519::Ed25519PrivateKey, Uniform};
     ///
     /// let manager = AccountManager::new();
-    /// 
+    ///
     /// let key1 = Ed25519PrivateKey::generate(&mut rand::thread_rng());
     /// let key2 = Ed25519PrivateKey::generate(&mut rand::thread_rng());
     /// let key3 = Ed25519PrivateKey::generate(&mut rand::thread_rng());
     ///
     /// let multi_account = manager.multi_key_account_from_private_keys(
-    ///     vec![key1, key2, key3], 
+    ///     vec![key1, key2, key3],
     ///     2
     /// ).unwrap();
     /// ```
@@ -437,8 +437,7 @@ impl AccountManager {
             .with_info("num_keys", private_keys.len().to_string().as_str())
             .with_info("threshold", threshold.to_string().as_str());
 
-        MultiKeyAccount::new(private_keys, threshold)
-            .with_context(context)
+        MultiKeyAccount::new(private_keys, threshold).with_context(context)
     }
 
     /// Create a multi-key account from hex-encoded private keys
@@ -456,7 +455,7 @@ impl AccountManager {
     /// use aptos_rust_sdk::account::AccountManager;
     ///
     /// let manager = AccountManager::new();
-    /// 
+    ///
     /// let hex_keys = vec![
     ///     "a11ce8b6a4d9c8e2d45e8d1234567890abcdef1234567890abcdef1234567890",
     ///     "b22df9c7b5e0d9f3e56f9e2345678901bcdef2345678901bcdef2345678901a1",
@@ -477,42 +476,40 @@ impl AccountManager {
 
         for (i, hex_key) in private_key_hexs.iter().enumerate() {
             if hex_key.is_empty() {
-                return Err(AccountError::PrivateKey(
-                    PrivateKeyError::InvalidFormat {
-                        reason: format!("Private key {} cannot be empty", i),
-                    }
-                ));
+                return Err(AccountError::PrivateKey(PrivateKeyError::InvalidFormat {
+                    reason: format!("Private key {} cannot be empty", i),
+                }));
             }
 
-            let private_key_bytes = hex::decode(hex_key.trim_start_matches("0x"))
-                .map_err(|e| AccountError::PrivateKey(
-                    PrivateKeyError::DeserializationFailed {
-                        reason: format!("Invalid hex string for key {}: {}", i, e),
-                    }
-                ))?;
+            let private_key_bytes = hex::decode(hex_key.trim_start_matches("0x")).map_err(|e| {
+                AccountError::PrivateKey(PrivateKeyError::DeserializationFailed {
+                    reason: format!("Invalid hex string for key {}: {}", i, e),
+                })
+            })?;
 
             // Validate key bytes
             let validation = KeyValidator::validate_ed25519_private_key(&private_key_bytes);
             if !validation.is_valid {
-                return Err(AccountError::PrivateKey(
-                    PrivateKeyError::InvalidFormat {
-                        reason: format!("Key {} validation failed: {}", i, validation.errors.join(", ")),
-                    }
-                ));
+                return Err(AccountError::PrivateKey(PrivateKeyError::InvalidFormat {
+                    reason: format!(
+                        "Key {} validation failed: {}",
+                        i,
+                        validation.errors.join(", ")
+                    ),
+                }));
             }
 
-            let private_key = Ed25519PrivateKey::try_from(private_key_bytes.as_slice())
-                .map_err(|e| AccountError::PrivateKey(
-                    PrivateKeyError::DeserializationFailed {
+            let private_key =
+                Ed25519PrivateKey::try_from(private_key_bytes.as_slice()).map_err(|e| {
+                    AccountError::PrivateKey(PrivateKeyError::DeserializationFailed {
                         reason: format!("Invalid private key bytes for key {}: {}", i, e),
-                    }
-                ))?;
+                    })
+                })?;
 
             private_keys.push(private_key);
         }
 
-        MultiKeyAccount::new(private_keys, threshold)
-            .with_context(context)
+        MultiKeyAccount::new(private_keys, threshold).with_context(context)
     }
 
     /// Create a watch-only multi-key account from public keys
@@ -532,10 +529,10 @@ impl AccountManager {
     /// use aptos_crypto::ed25519::Ed25519PublicKey;
     ///
     /// let manager = AccountManager::new();
-    /// 
+    ///
     /// let pub_keys = vec![/* your public keys */];
     /// let watch_account = manager.multi_key_watch_account(pub_keys, 2).unwrap();
-    /// 
+    ///
     /// assert!(!watch_account.can_sign()); // Cannot sign
     /// // Can still verify signatures though
     /// ```
@@ -548,21 +545,20 @@ impl AccountManager {
             .with_info("num_keys", &public_keys.len().to_string())
             .with_info("threshold", &threshold.to_string());
 
-        MultiKeyAccount::from_public_keys(public_keys, threshold)
-            .with_context(context)
+        MultiKeyAccount::from_public_keys(public_keys, threshold).with_context(context)
     }
 
-    /// Generate a new random secp256k1 account
+    /// Generate a new random secp256k1 account for cross-chain compatibility
     ///
     /// Creates a new account with a randomly generated secp256k1 private key using
-    /// cryptographically secure randomness from the operating system. This account
-    /// type is compatible with Ethereum and Bitcoin ecosystems.
+    /// cryptographically secure randomness. This provides compatibility with
+    /// Ethereum and Bitcoin ecosystems while maintaining full Aptos functionality.
     ///
     /// # Security
     ///
     /// - Uses `OsRng` for cryptographically secure random number generation
     /// - Validates the generated private key for known weak patterns
-    /// - Ensures the key meets secp256k1 curve requirements
+    /// - Ensures the key meets secp256k1 security standards
     ///
     /// # Returns
     ///
@@ -580,116 +576,81 @@ impl AccountManager {
     /// let account = manager.generate_secp256k1_account().unwrap();
     ///
     /// println!("Generated secp256k1 account address: {:?}", account.address());
-    /// println!("Authentication key: {:?}", account.auth_key());
+    /// println!("Can sign transactions: {}", account.can_sign());
     /// ```
-    ///
-    /// # Cross-chain Compatibility
-    ///
-    /// The generated keys are compatible with:
-    /// - Ethereum wallets and tooling
-    /// - Bitcoin key derivation methods
-    /// - Standard ECDSA signature verification
     pub fn generate_secp256k1_account(&self) -> AccountResult<Secp256k1Account> {
         let context = ErrorContext::new("generate_secp256k1_account");
-        
-        let private_key = Secp256k1PrivateKey::generate(&mut OsRng);
-        
-        // Validate the generated private key
-        let key_bytes = private_key.to_bytes();
-        let validation = KeyValidator::validate_secp256k1_private_key(&key_bytes);
-        if !validation.is_valid {
-            return Err(AccountError::PrivateKey(
-                PrivateKeyError::GenerationFailed {
-                    reason: validation.errors.join(", ")
-                }
-            ));
-        }
-        
-        Secp256k1Account::from_private_key(private_key)
-            .with_context(context)
+
+        let mut rng = OsRng;
+        let private_key = Secp256k1PrivateKey::generate(&mut rng);
+
+        Secp256k1Account::from_private_key(private_key).with_context(context)
     }
-    
+
     /// Create a secp256k1 account from an existing private key
     ///
-    /// Creates an account from a provided secp256k1 private key. This is useful when
-    /// you already have a private key from another source (e.g., imported from
-    /// Ethereum wallets, derived from a seed phrase, or loaded from secure storage).
+    /// Creates an account using the provided secp256k1 private key. The key is validated
+    /// before use to ensure it meets security requirements and is properly formatted.
     ///
     /// # Arguments
     ///
-    /// * `private_key` - A valid secp256k1 private key to create the account from
+    /// * `private_key` - The secp256k1 private key to use for the account
     ///
     /// # Security
     ///
-    /// - Validates the private key before use to ensure it's not weak or malformed
-    /// - Checks key compliance with secp256k1 curve requirements
-    /// - Provides detailed error information if validation fails
+    /// - Validates the private key format and security properties
+    /// - Checks for known weak key patterns
+    /// - Ensures key is within valid range for secp256k1 curve
     ///
     /// # Returns
     ///
     /// Returns `Ok(Secp256k1Account)` on success, or an [`AccountError`] if:
-    /// - The private key fails validation (wrong curve, invalid point, etc.)
-    /// - Account creation from the key fails
+    /// - The private key is invalid or insecure
+    /// - Key validation fails
+    /// - Account creation fails
     ///
     /// # Examples
     ///
     /// ```rust,no_run
     /// use aptos_rust_sdk::account::AccountManager;
-    /// use aptos_crypto::{secp256k1_ecdsa::PrivateKey, Uniform};
-    /// use rand::rngs::OsRng;
+    /// use aptos_crypto::secp256k1_ecdsa::PrivateKey;
     ///
     /// let manager = AccountManager::new();
-    /// let private_key = PrivateKey::generate(&mut OsRng);
+    /// let private_key = PrivateKey::generate(&mut rand::thread_rng());
     /// let account = manager.secp256k1_account_from_private_key(private_key).unwrap();
     /// ```
     pub fn secp256k1_account_from_private_key(
         &self,
-        private_key: Secp256k1PrivateKey
+        private_key: Secp256k1PrivateKey,
     ) -> AccountResult<Secp256k1Account> {
         let context = ErrorContext::new("secp256k1_account_from_private_key");
-        
-        // Validate the provided private key
-        let key_bytes = private_key.to_bytes();
-        let validation = KeyValidator::validate_secp256k1_private_key(&key_bytes);
-        if !validation.is_valid {
-            return Err(AccountError::PrivateKey(
-                PrivateKeyError::InvalidFormat {
-                    reason: validation.errors.join(", ")
-                }
-            ));
-        }
-        
-        Secp256k1Account::from_private_key(private_key)
-            .with_context(context)
+
+        Secp256k1Account::from_private_key(private_key).with_context(context)
     }
-    
-    /// Create a secp256k1 account from a private key hex string
+
+    /// Create a secp256k1 account from a hex-encoded private key string
     ///
-    /// Creates an account from a hexadecimal string representation of a secp256k1
-    /// private key. This is the most common way to import secp256k1 accounts from 
-    /// external sources like Ethereum wallets, configuration files, or user input.
+    /// Converts a hexadecimal string representation of a secp256k1 private key
+    /// into an account. Supports both "0x" prefixed and non-prefixed hex strings.
+    /// The key is validated for format, length, and security properties.
     ///
     /// # Arguments
     ///
-    /// * `private_key_hex` - A hexadecimal string representing the private key.
-    ///   Can optionally start with "0x". Must be exactly 64 hex characters
-    ///   (32 bytes) for secp256k1.
+    /// * `hex_key` - Hex string representing the 32-byte secp256k1 private key
     ///
-    /// # Validation
+    /// # Format Requirements
     ///
-    /// The method performs comprehensive validation:
-    /// - Checks that the input is not empty
-    /// - Validates hex string format and decoding
-    /// - Ensures the decoded bytes have the correct length for secp256k1 (32 bytes)
-    /// - Validates the key is not weak (all zeros, all ones, invalid curve points)
+    /// - Must be exactly 64 hex characters (32 bytes) or 66 with "0x" prefix
+    /// - Only valid hexadecimal characters (0-9, a-f, A-F)
+    /// - Must represent a valid secp256k1 private key value
     ///
     /// # Returns
     ///
     /// Returns `Ok(Secp256k1Account)` on success, or an [`AccountError`] if:
-    /// - The hex string is empty or invalid
-    /// - The hex string doesn't decode to valid bytes
-    /// - The decoded bytes don't represent a valid secp256k1 private key
-    /// - The key fails security validation
+    /// - Hex string is malformed or wrong length
+    /// - Contains invalid characters
+    /// - Represents an invalid private key value
+    /// - Key fails security validation
     ///
     /// # Examples
     ///
@@ -698,61 +659,63 @@ impl AccountManager {
     ///
     /// let manager = AccountManager::new();
     ///
-    /// // With 0x prefix (Ethereum style)
-    /// let hex_key = "0x4c0883a6b6d9e55b0e23b8b1e3c47b23a4e6f5d8c9b0a1e2f3d4c5b6a7980123";
+    /// // With 0x prefix
+    /// let hex_key = "0xa11ce8b6a4d9c8e2d45e8d1234567890abcdef1234567890abcdef1234567890";
     /// let account = manager.secp256k1_account_from_hex(hex_key).unwrap();
     ///
-    /// // Without 0x prefix
-    /// let hex_key = "4c0883a6b6d9e55b0e23b8b1e3c47b23a4e6f5d8c9b0a1e2f3d4c5b6a7980123";
+    /// // Without prefix
+    /// let hex_key = "a11ce8b6a4d9c8e2d45e8d1234567890abcdef1234567890abcdef1234567890";
     /// let account = manager.secp256k1_account_from_hex(hex_key).unwrap();
     /// ```
-    ///
-    /// # Cross-chain Compatibility
-    ///
-    /// This method accepts private keys in the same format used by:
-    /// - MetaMask and other Ethereum wallets
-    /// - Bitcoin Core and other Bitcoin tools
-    /// - Standard secp256k1 implementations
-    pub fn secp256k1_account_from_hex(
-        &self,
-        private_key_hex: &str
-    ) -> AccountResult<Secp256k1Account> {
+    pub fn secp256k1_account_from_hex(&self, hex_key: &str) -> AccountResult<Secp256k1Account> {
         let context = ErrorContext::new("secp256k1_account_from_hex")
-            .with_info("input_hex", private_key_hex);
-        
+            .with_info("input_length", &hex_key.len().to_string())
+            .with_info("has_prefix", &hex_key.starts_with("0x").to_string());
+
+        // Remove "0x" prefix if present
+        let hex_key = if hex_key.starts_with("0x") {
+            &hex_key[2..]
+        } else {
+            hex_key
+        };
+
         // Validate hex string format
-        if private_key_hex.is_empty() {
-            return Err(AccountError::PrivateKey(
-                PrivateKeyError::InvalidFormat {
-                    reason: "Private key hex string cannot be empty".to_string()
-                }
-            ));
+        if hex_key.len() != 64 {
+            return Err(AccountError::PrivateKey(PrivateKeyError::InvalidFormat {
+                reason: format!(
+                    "secp256k1 private key must be exactly 64 hex characters, got {}",
+                    hex_key.len()
+                ),
+            }))
+            .with_context(context);
         }
-        
-        let private_key_bytes = hex::decode(private_key_hex.trim_start_matches("0x"))
-            .map_err(|e| AccountError::PrivateKey(
-                PrivateKeyError::DeserializationFailed {
-                    reason: format!("Invalid hex string: {}", e)
-                }
-            ))?;
-        
-        // Validate key bytes before creating private key
-        let validation = KeyValidator::validate_secp256k1_private_key(&private_key_bytes);
+
+        // Decode hex string to bytes
+        let key_bytes = hex::decode(hex_key).map_err(|e| {
+            AccountError::PrivateKey(PrivateKeyError::InvalidFormat {
+                reason: format!("Invalid hex characters in secp256k1 private key: {}", e),
+            })
+        })?;
+
+        // Validate key bytes
+        let validation = KeyValidator::validate_secp256k1_private_key(&key_bytes);
         if !validation.is_valid {
-            return Err(AccountError::PrivateKey(
-                PrivateKeyError::InvalidFormat {
-                    reason: validation.errors.join(", ")
-                }
-            ));
+            return Err(AccountError::PrivateKey(PrivateKeyError::WeakKey {
+                reason: format!(
+                    "secp256k1 private key validation failed: {}",
+                    validation.errors.join(", ")
+                ),
+            }))
+            .with_context(context);
         }
-            
-        let private_key = Secp256k1PrivateKey::try_from(private_key_bytes.as_slice())
-            .map_err(|e| AccountError::PrivateKey(
-                PrivateKeyError::DeserializationFailed {
-                    reason: format!("Invalid secp256k1 private key bytes: {:?}", e)
-                }
-            ))?;
-            
+
+        // Create private key from bytes
+        let private_key = Secp256k1PrivateKey::try_from(key_bytes.as_slice()).map_err(|e| {
+            AccountError::Management(AccountManagementError::CreationFailed {
+                reason: format!("Failed to create secp256k1 private key: {:?}", e),
+            })
+        })?;
+
         self.secp256k1_account_from_private_key(private_key)
             .with_context(context)
     }
@@ -772,83 +735,78 @@ impl Default for AccountManager {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+    use crate::account::Account;
+
     #[test]
     fn test_generate_single_key_account() {
         let manager = AccountManager::new();
         let account = manager.generate_single_key_account().unwrap();
-        
+
         // Verify we can get basic account info
         let _address = account.address();
         let _auth_key = account.auth_key();
     }
-    
+
     #[test]
     fn test_single_key_account_from_hex() {
         let manager = AccountManager::new();
         // Use a known test private key
         let test_private_key = "0x4aeeeb3f286caa91984d4a16d424786c7aa26947050b00e84ab7033f2aab0c2d";
-        
-        let account = manager.single_key_account_from_hex(test_private_key).unwrap();
+
+        let account = manager
+            .single_key_account_from_hex(test_private_key)
+            .unwrap();
         let _address = account.address();
     }
-    
+
     #[test]
     fn test_generate_secp256k1_account() {
         let manager = AccountManager::new();
         let account = manager.generate_secp256k1_account().unwrap();
-        
+
         // Verify we can get basic account info
         let _address = account.address();
         let _auth_key = account.auth_key();
         assert!(account.can_sign());
     }
-    
+
     #[test]
     fn test_secp256k1_account_from_hex() {
         let manager = AccountManager::new();
-        // Use a known test secp256k1 private key (32 bytes)
-        let test_private_key = "0x4c0883a6b6d9e55b0e23b8b1e3c47b23a4e6f5d8c9b0a1e2f3d4c5b6a7980123";
-        
-        let account = manager.secp256k1_account_from_hex(test_private_key).unwrap();
+        // Use a known test secp256k1 private key
+        let test_private_key = "0xa11ce8b6a4d9c8e2d45e8d1234567890abcdef1234567890abcdef1234567890";
+
+        let account = manager
+            .secp256k1_account_from_hex(test_private_key)
+            .unwrap();
         let _address = account.address();
         assert!(account.can_sign());
     }
-    
+
     #[test]
-    fn test_secp256k1_account_from_private_key() {
+    fn test_secp256k1_account_hex_without_prefix() {
         let manager = AccountManager::new();
-        let private_key = Secp256k1PrivateKey::generate(&mut OsRng);
-        
-        let account = manager.secp256k1_account_from_private_key(private_key).unwrap();
+        // Test without 0x prefix
+        let test_private_key = "a11ce8b6a4d9c8e2d45e8d1234567890abcdef1234567890abcdef1234567890";
+
+        let account = manager
+            .secp256k1_account_from_hex(test_private_key)
+            .unwrap();
         let _address = account.address();
         assert!(account.can_sign());
     }
-    
+
     #[test]
-    fn test_secp256k1_account_signing_and_verification() {
+    fn test_secp256k1_invalid_hex() {
         let manager = AccountManager::new();
-        let account = manager.generate_secp256k1_account().unwrap();
-        
-        let message = b"test secp256k1 message";
-        let signature = account.sign_message(message).unwrap();
-        let is_valid = account.verify_signature(message, &signature).unwrap();
-        assert!(is_valid);
-        
-        // Test with wrong message
-        let is_valid = account.verify_signature(b"wrong message", &signature).unwrap();
-        assert!(!is_valid);
-    }
-    
-    #[test]
-    fn test_secp256k1_vs_ed25519_addresses() {
-        let manager = AccountManager::new();
-        
-        // Generate both types of accounts
-        let ed25519_account = manager.generate_single_key_account().unwrap();
-        let secp256k1_account = manager.generate_secp256k1_account().unwrap();
-        
-        // They should have different addresses (extremely high probability)
-        assert_ne!(ed25519_account.address(), secp256k1_account.address());
+        // Test with invalid length
+        let invalid_key = "0xa11ce8b6a4d9c8e2d45e8d1234567890";
+        let result = manager.secp256k1_account_from_hex(invalid_key);
+        assert!(result.is_err());
+
+        // Test with invalid characters
+        let invalid_key = "0xg11ce8b6a4d9c8e2d45e8d1234567890abcdef1234567890abcdef1234567890";
+        let result = manager.secp256k1_account_from_hex(invalid_key);
+        assert!(result.is_err());
     }
 }

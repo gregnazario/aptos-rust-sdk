@@ -1,5 +1,5 @@
 //! Enhanced transaction building with fluent API and comprehensive error handling
-//! 
+//!
 //! This module provides a complete transaction management system for the Aptos blockchain,
 //! including transaction building, batch processing, validation, error handling, and
 //! recovery mechanisms. It offers both simple single-transaction operations and
@@ -32,7 +32,7 @@
 //!
 //! let manager = AccountManager::new();
 //! let account = manager.generate_single_key_account().unwrap();
-//! 
+//!
 //! let tx = TransactionBuilder::new()
 //!     .sender(account.address())
 //!     .sequence_number(0)
@@ -85,9 +85,9 @@
 //! }
 //! ```
 
-pub mod builder;
 pub mod argument_conversion;
 pub mod batch_manager;
+pub mod builder;
 pub mod errors;
 
 // Disabled due to mixed-type argument issues
@@ -135,16 +135,15 @@ mod batch_performance_tests;
 #[cfg(test)]
 mod batch_concurrency_tests;
 
+pub use argument_conversion::{ConversionError, TransactionArgumentConvert};
+pub use batch_manager::{
+    BatchManagerBuilder, BatchStatistics, BatchSubmissionResult, BatchTransactionManager,
+};
 pub use builder::{TransactionBuilder, TransactionBuilderError};
-pub use argument_conversion::{TransactionArgumentConvert, ConversionError};
-pub use batch_manager::{BatchTransactionManager, BatchManagerBuilder, BatchSubmissionResult, BatchStatistics};
 pub use errors::*;
 
 use aptos_rust_sdk_types::{
-    api_types::{
-        address::AccountAddress,
-        chain_id::ChainId,
-    },
+    api_types::{address::AccountAddress, chain_id::ChainId},
     AptosResult,
 };
 
@@ -231,7 +230,7 @@ pub trait FluentTransactionBuilder: Sized {
     ///
     /// * `sender` - The address of the account sending the transaction
     fn sender(self, sender: AccountAddress) -> Self;
-    
+
     /// Set the sequence number
     ///
     /// The sequence number prevents replay attacks and ensures transactions
@@ -241,7 +240,7 @@ pub trait FluentTransactionBuilder: Sized {
     ///
     /// * `sequence` - The sequence number for this transaction
     fn sequence_number(self, sequence: u64) -> Self;
-    
+
     /// Set the maximum gas amount
     ///
     /// Specifies the maximum amount of gas units the transaction is allowed
@@ -251,7 +250,7 @@ pub trait FluentTransactionBuilder: Sized {
     ///
     /// * `gas` - Maximum gas units the transaction can consume
     fn max_gas_amount(self, gas: u64) -> Self;
-    
+
     /// Set the gas unit price
     ///
     /// Specifies the price per gas unit in Octas (1 APT = 10^8 Octas).
@@ -261,7 +260,7 @@ pub trait FluentTransactionBuilder: Sized {
     ///
     /// * `price` - Price per gas unit in Octas
     fn gas_unit_price(self, price: u64) -> Self;
-    
+
     /// Set the expiration timestamp
     ///
     /// Specifies when the transaction expires and will no longer be accepted
@@ -271,7 +270,7 @@ pub trait FluentTransactionBuilder: Sized {
     ///
     /// * `timestamp` - Unix timestamp in seconds when the transaction expires
     fn expiration_timestamp_secs(self, timestamp: u64) -> Self;
-    
+
     /// Set the chain ID
     ///
     /// Specifies which Aptos network the transaction is intended for.

@@ -5,9 +5,8 @@
 
 use crate::client::rest_api::AptosFullnodeClient;
 use aptos_rust_sdk_types::api_types::batch::{
-    BatchStatusResponse, 
-    BatchConfig, BatchTransactionBuilder, BatchPriority,
-    TransactionExecutionStatus
+    BatchConfig, BatchPriority, BatchStatusResponse, BatchTransactionBuilder,
+    TransactionExecutionStatus,
 };
 use aptos_rust_sdk_types::api_types::transaction::SignedTransaction;
 use aptos_rust_sdk_types::AptosResult;
@@ -72,22 +71,22 @@ impl BatchTransactionManager {
     ) -> AptosResult<BatchSubmissionResult> {
         // Generate batch ID
         let batch_id = Uuid::new_v4().to_string();
-        
+
         // Build batch request
         let mut builder = BatchTransactionBuilder::new()
             .add_transactions(transactions.clone())
             .with_batch_id(batch_id.clone());
-            
+
         if let Some(p) = priority.clone() {
             builder = builder.with_priority(p);
         }
-        
+
         let batch_request = builder.build();
-        
+
         // Submit batch
         let response = self.client.submit_batch_transactions(batch_request).await?;
         let batch_response = response.into_inner();
-        
+
         // Track the batch
         let batch_info = BatchInfo {
             batch_id: batch_id.clone(),
@@ -98,16 +97,20 @@ impl BatchTransactionManager {
             transaction_count: transactions.len(),
             priority: priority.unwrap_or_default(),
         };
-        
-        self.active_batches.write().await.insert(batch_id.clone(), batch_info);
-        
+
+        self.active_batches
+            .write()
+            .await
+            .insert(batch_id.clone(), batch_info);
+
         Ok(BatchSubmissionResult {
             batch_id,
             submitted_count: batch_response.submitted_count as usize,
             failed_count: batch_response.failed_count as usize,
             success_rate: if batch_response.submitted_count + batch_response.failed_count > 0 {
-                batch_response.submitted_count as f32 / 
-                (batch_response.submitted_count + batch_response.failed_count) as f32 * 100.0
+                batch_response.submitted_count as f32
+                    / (batch_response.submitted_count + batch_response.failed_count) as f32
+                    * 100.0
             } else {
                 0.0
             },
@@ -125,22 +128,23 @@ impl BatchTransactionManager {
             let result = self.submit_batch(transactions, priority).await?;
             return Ok(vec![result]);
         }
-        
+
         // Split into multiple batches based on max_batch_size
         let mut results = Vec::new();
-        
+
         for chunk in transactions.chunks(self.config.max_batch_size) {
             let result = self.submit_batch(chunk.to_vec(), priority.clone()).await?;
             results.push(result);
-            
+
             // Add delay between batches if configured
             if self.config.max_batch_wait_time_ms > 0 {
                 tokio::time::sleep(tokio::time::Duration::from_millis(
-                    self.config.max_batch_wait_time_ms
-                )).await;
+                    self.config.max_batch_wait_time_ms,
+                ))
+                .await;
             }
         }
-        
+
         Ok(results)
     }
 
@@ -152,25 +156,25 @@ impl BatchTransactionManager {
     ) -> AptosResult<BatchStatusResponse> {
         let poll_interval = 1000; // 1 second
         let max_polls = 300; // 5 minutes max
-        
+
         for _poll_count in 0..max_polls {
             let status_response = self.client.get_batch_status(batch_id, true).await?;
             let status = status_response.into_inner();
-            
+
             // Call progress callback if provided
             if let Some(ref callback) = progress_callback {
                 callback(&status);
             }
-            
+
             if status.is_complete() {
                 // Remove from active batches
                 self.active_batches.write().await.remove(batch_id);
                 return Ok(status);
             }
-            
+
             tokio::time::sleep(tokio::time::Duration::from_millis(poll_interval)).await;
         }
-        
+
         Err(anyhow::anyhow!("Batch completion timed out for batch {}", batch_id).into())
     }
 
@@ -190,10 +194,11 @@ impl BatchTransactionManager {
     pub async fn get_batch_statistics(&self) -> BatchStatistics {
         let active_batches = self.active_batches.read().await;
         let total_active = active_batches.len();
-        let total_transactions = active_batches.values()
+        let total_transactions = active_batches
+            .values()
             .map(|b| b.transaction_count)
             .sum::<usize>();
-            
+
         BatchStatistics {
             total_active_batches: total_active,
             total_active_transactions: total_transactions,
@@ -223,11 +228,10 @@ impl BatchTransactionManager {
         progress_callback: Option<ProgressCallback>,
     ) -> AptosResult<(BatchSubmissionResult, BatchStatusResponse)> {
         let submission_result = self.submit_batch(transactions, priority).await?;
-        let completion_result = self.wait_for_batch_completion(
-            &submission_result.batch_id, 
-            progress_callback
-        ).await?;
-        
+        let completion_result = self
+            .wait_for_batch_completion(&submission_result.batch_id, progress_callback)
+            .await?;
+
         Ok((submission_result, completion_result))
     }
 
@@ -238,26 +242,29 @@ impl BatchTransactionManager {
     ) -> AptosResult<Option<BatchSubmissionResult>> {
         let status_response = self.client.get_batch_status(batch_id, true).await?;
         let status = status_response.into_inner();
-        
+
         if let Some(transaction_results) = status.transaction_results {
             let failed_transactions: Vec<_> = transaction_results
                 .into_iter()
                 .filter(|r| r.execution_status == TransactionExecutionStatus::Failed)
                 .collect();
-                
+
             if failed_transactions.is_empty() {
                 return Ok(None);
             }
-            
+
             // For a real implementation, we would need to reconstruct the failed transactions
             // This is a placeholder showing the pattern
-            println!("Found {} failed transactions to retry", failed_transactions.len());
-            
+            println!(
+                "Found {} failed transactions to retry",
+                failed_transactions.len()
+            );
+
             // In a real implementation, you would:
             // 1. Extract the original transaction data
             // 2. Reconstruct SignedTransaction objects
             // 3. Submit them as a new batch
-            
+
             Ok(None) // Placeholder
         } else {
             Err(anyhow::anyhow!("Batch status does not include transaction details").into())
@@ -322,7 +329,7 @@ mod tests {
     async fn test_batch_manager_creation() {
         let client = AptosClientBuilder::new(AptosNetwork::testnet()).build();
         let manager = BatchTransactionManager::new(client);
-        
+
         let stats = manager.get_batch_statistics().await;
         assert_eq!(stats.total_active_batches, 0);
         assert_eq!(stats.total_active_transactions, 0);
@@ -336,7 +343,7 @@ mod tests {
             .with_auto_batching(true)
             .with_batch_wait_time(500)
             .build();
-        
+
         assert_eq!(manager.get_config().max_batch_size, 50);
         assert!(manager.get_config().auto_batching_enabled);
         assert_eq!(manager.get_config().max_batch_wait_time_ms, 500);
@@ -346,7 +353,7 @@ mod tests {
     async fn test_batch_statistics() {
         let client = AptosClientBuilder::new(AptosNetwork::testnet()).build();
         let manager = BatchTransactionManager::new(client);
-        
+
         let stats = manager.get_batch_statistics().await;
         assert_eq!(stats.average_batch_size, 0.0);
     }

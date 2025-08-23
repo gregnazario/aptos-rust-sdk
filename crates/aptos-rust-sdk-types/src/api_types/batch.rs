@@ -3,9 +3,7 @@
 //! This module provides types for handling multiple transactions in batches,
 //! optimizing for throughput and reducing round-trip overhead.
 
-use crate::api_types::{
-    transaction::SignedTransaction,
-};
+use crate::api_types::transaction::SignedTransaction;
 use serde::{Deserialize, Serialize};
 
 /// Batch transaction request containing multiple signed transactions
@@ -331,7 +329,10 @@ impl BatchStatusResponse {
     pub fn is_complete(&self) -> bool {
         matches!(
             self.status,
-            BatchStatus::Completed | BatchStatus::PartiallyCompleted | BatchStatus::Failed | BatchStatus::Cancelled
+            BatchStatus::Completed
+                | BatchStatus::PartiallyCompleted
+                | BatchStatus::Failed
+                | BatchStatus::Cancelled
         )
     }
 
@@ -340,7 +341,8 @@ impl BatchStatusResponse {
         if self.progress.total_transactions == 0 {
             return 0.0;
         }
-        (self.progress.confirmed_transactions as f32 / self.progress.total_transactions as f32) * 100.0
+        (self.progress.confirmed_transactions as f32 / self.progress.total_transactions as f32)
+            * 100.0
     }
 }
 
@@ -350,9 +352,9 @@ mod tests {
     use crate::api_types::{
         address::AccountAddress,
         chain_id::ChainId,
-        transaction::{RawTransaction, TransactionPayload, EntryFunction},
-        transaction_authenticator::TransactionAuthenticator,
         module_id::ModuleId,
+        transaction::{EntryFunction, RawTransaction, TransactionPayload},
+        transaction_authenticator::TransactionAuthenticator,
     };
     use std::str::FromStr;
 
@@ -364,20 +366,17 @@ mod tests {
             vec![],
             vec![],
         ));
-        
-        let raw_txn = RawTransaction::new(
-            sender,
-            0,
-            payload,
-            1000,
-            100,
-            1650000000,
-            ChainId::Testnet,
-        );
 
-        SignedTransaction::new(raw_txn, TransactionAuthenticator::single_sender(
-            crate::api_types::transaction_authenticator::AccountAuthenticator::no_authenticator()
-        ))
+        let raw_txn =
+            RawTransaction::new(sender, 0, payload, 1000, 100, 1650000000, ChainId::Testnet);
+
+        SignedTransaction::new(
+            raw_txn,
+            TransactionAuthenticator::single_sender(
+                crate::api_types::transaction_authenticator::AccountAuthenticator::no_authenticator(
+                ),
+            ),
+        )
     }
 
     #[test]
@@ -423,7 +422,7 @@ mod tests {
 
         assert_eq!(batch.transactions.len(), 2);
         assert!(batch.metadata.is_some());
-        
+
         let metadata = batch.metadata.unwrap();
         assert_eq!(metadata.batch_id, Some("test_batch".to_string()));
         assert_eq!(metadata.priority, BatchPriority::High);
@@ -434,7 +433,7 @@ mod tests {
     #[test]
     fn test_batch_transaction_builder_add_multiple() {
         let transactions = vec![create_test_transaction(), create_test_transaction()];
-        
+
         let batch = BatchTransactionBuilder::new()
             .add_transactions(transactions)
             .build();
@@ -456,16 +455,25 @@ mod tests {
     #[test]
     fn test_batch_transaction_request_empty() {
         let batch = BatchTransactionRequest::new(vec![]);
-        
+
         assert_eq!(batch.transaction_count(), 0);
         assert!(batch.is_empty());
     }
 
     #[test]
     fn test_transaction_submission_status() {
-        assert_eq!(TransactionSubmissionStatus::Submitted, TransactionSubmissionStatus::Submitted);
-        assert_ne!(TransactionSubmissionStatus::Failed, TransactionSubmissionStatus::Submitted);
-        assert_ne!(TransactionSubmissionStatus::Pending, TransactionSubmissionStatus::Rejected);
+        assert_eq!(
+            TransactionSubmissionStatus::Submitted,
+            TransactionSubmissionStatus::Submitted
+        );
+        assert_ne!(
+            TransactionSubmissionStatus::Failed,
+            TransactionSubmissionStatus::Submitted
+        );
+        assert_ne!(
+            TransactionSubmissionStatus::Pending,
+            TransactionSubmissionStatus::Rejected
+        );
     }
 
     #[test]
@@ -477,15 +485,24 @@ mod tests {
 
     #[test]
     fn test_transaction_execution_status() {
-        assert_eq!(TransactionExecutionStatus::Success, TransactionExecutionStatus::Success);
-        assert_ne!(TransactionExecutionStatus::Failed, TransactionExecutionStatus::Success);
-        assert_ne!(TransactionExecutionStatus::Pending, TransactionExecutionStatus::Dropped);
+        assert_eq!(
+            TransactionExecutionStatus::Success,
+            TransactionExecutionStatus::Success
+        );
+        assert_ne!(
+            TransactionExecutionStatus::Failed,
+            TransactionExecutionStatus::Success
+        );
+        assert_ne!(
+            TransactionExecutionStatus::Pending,
+            TransactionExecutionStatus::Dropped
+        );
     }
 
     #[test]
     fn test_batch_config_default() {
         let config = BatchConfig::default();
-        
+
         assert_eq!(config.max_batch_size, 100);
         assert_eq!(config.max_batch_wait_time_ms, 1000);
         assert!(config.auto_batching_enabled);
@@ -495,7 +512,7 @@ mod tests {
     #[test]
     fn test_retry_policy_default() {
         let policy = RetryPolicy::default();
-        
+
         assert_eq!(policy.max_retries, 3);
         assert_eq!(policy.base_delay_ms, 1000);
         assert_eq!(policy.backoff_multiplier, 2.0);
@@ -665,8 +682,10 @@ mod tests {
         let deserialized: BatchTransactionRequest = serde_json::from_str(&serialized).unwrap();
 
         assert_eq!(batch.transactions.len(), deserialized.transactions.len());
-        assert_eq!(batch.metadata.as_ref().unwrap().priority, 
-                  deserialized.metadata.as_ref().unwrap().priority);
+        assert_eq!(
+            batch.metadata.as_ref().unwrap().priority,
+            deserialized.metadata.as_ref().unwrap().priority
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! Comprehensive examples for the Aptos Rust SDK
-//! 
+//!
 //! This crate provides a complete set of examples demonstrating all features
 //! of the Aptos Rust SDK, including account management, transaction building,
 //! batch processing, error handling, and client operations.
@@ -37,13 +37,13 @@
 //! - **Recovery**: Automatic retry logic and circuit breaker patterns
 //! - **Testing**: Integration tests and property-based testing examples
 
-pub mod view_function_example;
-pub mod account_management_example;
 pub mod account_creation_example;
-pub mod multi_account_transaction_example;
+pub mod account_management_example;
 pub mod batch_transaction_example;
 pub mod error_handling_example;
+pub mod multi_account_transaction_example;
 pub mod transaction_builder_demo;
+pub mod view_function_example;
 
 #[cfg(test)]
 mod tests {

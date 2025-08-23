@@ -5,13 +5,13 @@
 
 #[cfg(test)]
 mod tests {
-    use super::super::batch_manager::{BatchTransactionManager, BatchManagerBuilder};
+    use super::super::batch_manager::{BatchManagerBuilder, BatchTransactionManager};
     use crate::client::builder::AptosClientBuilder;
     use crate::client::config::AptosNetwork;
     use aptos_rust_sdk_types::api_types::batch::{
-        BatchTransactionBuilder, BatchPriority, BatchConfig, RetryPolicy,
-        BatchTransactionRequest, BatchStatus, BatchStatusResponse, BatchProgress,
-        TransactionExecutionStatus, TransactionExecutionResult
+        BatchConfig, BatchPriority, BatchProgress, BatchStatus, BatchStatusResponse,
+        BatchTransactionBuilder, BatchTransactionRequest, RetryPolicy, TransactionExecutionResult,
+        TransactionExecutionStatus,
     };
     use std::time::Duration;
 
@@ -31,7 +31,7 @@ mod tests {
 
         assert_eq!(batch_request.transaction_count(), 0);
         assert!(batch_request.is_empty());
-        
+
         if let Some(metadata) = &batch_request.metadata {
             assert_eq!(metadata.batch_id, Some("test-batch-123".to_string()));
             assert_eq!(metadata.priority, BatchPriority::High);
@@ -44,7 +44,7 @@ mod tests {
     async fn test_batch_manager_creation() {
         let client = create_test_client();
         let manager = BatchTransactionManager::new(client);
-        
+
         let stats = manager.get_batch_statistics().await;
         assert_eq!(stats.total_active_batches, 0);
         assert_eq!(stats.total_active_transactions, 0);
@@ -59,7 +59,7 @@ mod tests {
             .with_auto_batching(true)
             .with_batch_wait_time(250)
             .build();
-        
+
         let config = manager.get_config();
         assert_eq!(config.max_batch_size, 25);
         assert!(config.auto_batching_enabled);
@@ -69,11 +69,11 @@ mod tests {
     #[tokio::test]
     async fn test_batch_config_defaults() {
         let config = BatchConfig::default();
-        
+
         assert_eq!(config.max_batch_size, 100);
         assert_eq!(config.max_batch_wait_time_ms, 1000);
         assert!(config.auto_batching_enabled);
-        
+
         let retry_policy = &config.retry_policy;
         assert_eq!(retry_policy.max_retries, 3);
         assert_eq!(retry_policy.base_delay_ms, 1000);
@@ -89,12 +89,12 @@ mod tests {
             BatchPriority::High,
             BatchPriority::Critical,
         ];
-        
+
         for priority in priorities {
             let batch_request = BatchTransactionBuilder::new()
                 .with_priority(priority.clone())
                 .build();
-                
+
             if let Some(metadata) = &batch_request.metadata {
                 assert_eq!(metadata.priority, priority);
             }
@@ -109,14 +109,14 @@ mod tests {
             backoff_multiplier: 1.5,
             max_delay_ms: 60000,
         };
-        
+
         let config = BatchConfig {
             max_batch_size: 50,
             max_batch_wait_time_ms: 2000,
             auto_batching_enabled: false,
             retry_policy: custom_retry.clone(),
         };
-        
+
         assert_eq!(config.retry_policy.max_retries, 5);
         assert_eq!(config.retry_policy.base_delay_ms, 2000);
         assert_eq!(config.retry_policy.backoff_multiplier, 1.5);
@@ -142,19 +142,19 @@ mod tests {
     async fn test_batch_manager_config_update() {
         let client = create_test_client();
         let mut manager = BatchTransactionManager::new(client);
-        
+
         let original_config = manager.get_config().clone();
         assert_eq!(original_config.max_batch_size, 100);
-        
+
         let new_config = BatchConfig {
             max_batch_size: 200,
             max_batch_wait_time_ms: 2000,
             auto_batching_enabled: false,
             retry_policy: RetryPolicy::default(),
         };
-        
+
         manager.update_config(new_config);
-        
+
         let updated_config = manager.get_config();
         assert_eq!(updated_config.max_batch_size, 200);
         assert_eq!(updated_config.max_batch_wait_time_ms, 2000);
@@ -168,17 +168,19 @@ mod tests {
             .with_max_batch_size(2) // Small batch size for testing
             .with_auto_batching(true)
             .build();
-        
+
         let config = manager.get_config();
         assert_eq!(config.max_batch_size, 2);
         assert!(config.auto_batching_enabled);
-        
+
         // Test batch splitting calculation
         let transaction_counts = vec![1, 2, 3, 4, 5, 10];
         for count in transaction_counts {
             let expected_batches = (count + config.max_batch_size - 1) / config.max_batch_size;
-            println!("For {} transactions with batch size {}: {} batches expected", 
-                    count, config.max_batch_size, expected_batches);
+            println!(
+                "For {} transactions with batch size {}: {} batches expected",
+                count, config.max_batch_size, expected_batches
+            );
             assert!(expected_batches > 0);
         }
     }
@@ -187,13 +189,13 @@ mod tests {
     async fn test_batch_statistics_tracking() {
         let client = create_test_client();
         let manager = BatchTransactionManager::new(client);
-        
+
         // Initially empty
         let initial_stats = manager.get_batch_statistics().await;
         assert_eq!(initial_stats.total_active_batches, 0);
         assert_eq!(initial_stats.total_active_transactions, 0);
         assert_eq!(initial_stats.average_batch_size, 0.0);
-        
+
         // Test that manager operations work correctly
         let config = manager.get_config();
         assert!(config.auto_batching_enabled);
@@ -202,12 +204,12 @@ mod tests {
     #[tokio::test]
     async fn test_batch_timeout_configuration() {
         let transactions = vec![];
-        
+
         let batch_with_timeout = BatchTransactionBuilder::new()
             .add_transactions(transactions)
             .with_timeout(120) // 2 minutes
             .build();
-        
+
         if let Some(metadata) = &batch_with_timeout.metadata {
             assert_eq!(metadata.timeout_seconds, Some(120));
         }
@@ -217,40 +219,45 @@ mod tests {
     async fn test_concurrent_batch_operations() {
         let client = create_test_client();
         let manager = BatchTransactionManager::new(client);
-        
+
         // Test concurrent access to batch statistics
         let (stats1, stats2) = tokio::join!(
             manager.get_batch_statistics(),
             manager.get_batch_statistics()
         );
-        
+
         // Both calls should succeed
         assert_eq!(stats1.total_active_batches, stats2.total_active_batches);
-        assert_eq!(stats1.total_active_transactions, stats2.total_active_transactions);
+        assert_eq!(
+            stats1.total_active_transactions,
+            stats2.total_active_transactions
+        );
     }
 
     #[tokio::test]
     async fn test_batch_performance_benchmarks() {
         let client = create_test_client();
         let manager = BatchTransactionManager::new(client);
-        
+
         let start_time = std::time::Instant::now();
         let iterations = 100;
-        
+
         for _ in 0..iterations {
             let _stats = manager.get_batch_statistics().await;
         }
-        
+
         let elapsed = start_time.elapsed();
         let avg_time_per_call = elapsed / iterations;
-        
+
         println!("Batch statistics performance:");
         println!("  {} calls in {:?}", iterations, elapsed);
         println!("  Average time per call: {:?}", avg_time_per_call);
-        
+
         // Basic performance assertion
-        assert!(avg_time_per_call < Duration::from_millis(10), 
-                "Batch statistics calls should be fast");
+        assert!(
+            avg_time_per_call < Duration::from_millis(10),
+            "Batch statistics calls should be fast"
+        );
     }
 
     #[tokio::test]
@@ -327,7 +334,10 @@ mod tests {
             confirmed_at: Some(1234567890),
         };
 
-        assert_eq!(execution_result.execution_status, TransactionExecutionStatus::Success);
+        assert_eq!(
+            execution_result.execution_status,
+            TransactionExecutionStatus::Success
+        );
         assert_eq!(execution_result.gas_used, Some(1000));
         assert!(execution_result.error_details.is_none());
     }
@@ -343,9 +353,15 @@ mod tests {
             confirmed_at: None,
         };
 
-        assert_eq!(execution_result.execution_status, TransactionExecutionStatus::Failed);
+        assert_eq!(
+            execution_result.execution_status,
+            TransactionExecutionStatus::Failed
+        );
         assert!(execution_result.gas_used.is_none());
-        assert_eq!(execution_result.error_details, Some("Insufficient balance".to_string()));
+        assert_eq!(
+            execution_result.error_details,
+            Some("Insufficient balance".to_string())
+        );
     }
 
     #[tokio::test]

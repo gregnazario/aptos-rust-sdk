@@ -39,27 +39,25 @@
 //! the signing process without actually submitting to the network.
 
 use aptos_rust_sdk::account::{Account, AccountManager};
-use aptos_rust_sdk::transaction::{TransactionBuilder, FluentTransactionBuilder};
+use aptos_rust_sdk::transaction::{FluentTransactionBuilder, TransactionBuilder};
 use aptos_rust_sdk_types::api_types::{
-    address::AccountAddress,
-    chain_id::ChainId,
-    transaction::GenerateSigningMessage,
+    address::AccountAddress, chain_id::ChainId, transaction::GenerateSigningMessage,
 };
 use std::str::FromStr;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("🔧 Transaction Builder Demo");
     println!("===============================================");
-    
+
     // Create accounts for testing
     let manager = AccountManager::new();
     let sender_account = manager.generate_single_key_account()?;
     let recipient_account = manager.generate_single_key_account()?;
-    
+
     println!("\n📋 Generated test accounts:");
     println!("   Sender: {}", sender_account.address());
     println!("   Recipient: {}", recipient_account.address());
-    
+
     // Example 1: Simple coin transfer with defaults
     println!("\n1️⃣  Simple Coin Transfer (with defaults)");
     let transfer_tx = TransactionBuilder::with_defaults(ChainId::Testnet)
@@ -69,13 +67,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap()
         .build()
         .unwrap();
-    
+
     let transfer_signing_msg = transfer_tx.generate_signing_message()?;
     let transfer_signature = sender_account.sign_message(&transfer_signing_msg)?;
     println!("   ✅ Transaction built and signed");
-    println!("   📝 Signing message: {} bytes", transfer_signing_msg.len());
+    println!(
+        "   📝 Signing message: {} bytes",
+        transfer_signing_msg.len()
+    );
     println!("   ✍️  Signature: {} bytes", transfer_signature.len());
-    
+
     // Example 2: Custom entry function call
     println!("\n2️⃣  Custom Entry Function Call");
     let custom_tx = TransactionBuilder::new()
@@ -88,7 +89,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
-                .as_secs() + 3600 // 1 hour from now
+                .as_secs()
+                + 3600, // 1 hour from now
         )
         .entry_function(
             "0x1::coin",
@@ -99,13 +101,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap()
         .build()
         .unwrap();
-        
+
     let custom_signing_msg = custom_tx.generate_signing_message()?;
     let custom_signature = sender_account.sign_message(&custom_signing_msg)?;
     println!("   ✅ Custom entry function transaction built and signed");
     println!("   🎯 Function: 0x1::coin::register");
     println!("   📝 Signing message: {} bytes", custom_signing_msg.len());
-    
+
     // Example 3: NFT creation transaction
     println!("\n3️⃣  NFT Token Creation");
     let nft_tx = TransactionBuilder::with_defaults(ChainId::Testnet)
@@ -117,22 +119,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "create_token_data_entry",
             vec![], // type arguments
             vec![
-                "My Amazing Collection",    // collection name
-                "Awesome Token #001",       // token name  
-                "A unique digital asset",  // description
+                "My Amazing Collection",         // collection name
+                "Awesome Token #001",            // token name
+                "A unique digital asset",        // description
                 "https://example.com/meta.json", // URI
             ],
         )
         .unwrap()
         .build()
         .unwrap();
-        
+
     let nft_signing_msg = nft_tx.generate_signing_message()?;
     let nft_signature = sender_account.sign_message(&nft_signing_msg)?;
     println!("   ✅ NFT creation transaction built and signed");
     println!("   🖼️  Token: Awesome Token #001");
     println!("   📝 Signing message: {} bytes", nft_signing_msg.len());
-    
+
     // Example 4: DeFi swap simulation
     println!("\n4️⃣  DeFi Swap Simulation");
     let swap_tx = TransactionBuilder::new()
@@ -145,24 +147,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
-                .as_secs() + 1800 // 30 minutes
+                .as_secs()
+                + 1800, // 30 minutes
         )
         .entry_function(
             "0x1::aptos_coin",
             "mint",
-            vec![], // type arguments
+            vec![],              // type arguments
             vec![10_000_000u64], // amount (10 APT in octas)
         )
         .unwrap()
         .build()
         .unwrap();
-        
+
     let swap_signing_msg = swap_tx.generate_signing_message()?;
     let swap_signature = sender_account.sign_message(&swap_signing_msg)?;
     println!("   ✅ DeFi swap transaction built and signed");
     println!("   💰 Amount: 10 APT");
     println!("   📝 Signing message: {} bytes", swap_signing_msg.len());
-    
+
     // Example 5: Batch operations simulation
     println!("\n5️⃣  Batch Transaction Pattern");
     let batch_transactions: Vec<_> = (0..3)
@@ -172,7 +175,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 1 => AccountAddress::from_str("0xabc123").unwrap_or(AccountAddress::ZERO),
                 _ => AccountAddress::from_str("0xdef456").unwrap_or(AccountAddress::ONE),
             };
-            
+
             TransactionBuilder::with_defaults(ChainId::Testnet)
                 .sender(sender_account.address())
                 .sequence_number(4 + i as u64)
@@ -182,35 +185,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap()
         })
         .collect();
-    
-    println!("   ✅ Created {} transactions in batch", batch_transactions.len());
+
+    println!(
+        "   ✅ Created {} transactions in batch",
+        batch_transactions.len()
+    );
     for (i, tx) in batch_transactions.iter().enumerate() {
         let msg = tx.generate_signing_message()?;
         let sig = sender_account.sign_message(&msg)?;
-        println!("   📦 Batch #{}: {} bytes signing message", i + 1, msg.len());
+        println!(
+            "   📦 Batch #{}: {} bytes signing message",
+            i + 1,
+            msg.len()
+        );
     }
-    
+
     // Example 6: Error handling demonstration
     println!("\n6️⃣  Error Handling Examples");
-    
+
     // Missing required fields
     let invalid_result = TransactionBuilder::new().build();
-    println!("   ❌ Missing required fields: {}", 
-             invalid_result.is_err());
-    
+    println!("   ❌ Missing required fields: {}", invalid_result.is_err());
+
     // Invalid module address
     let invalid_module_result = TransactionBuilder::with_defaults(ChainId::Testnet)
         .sender(sender_account.address())
         .entry_function("invalid_format", "test", vec![], vec![42u64]);
-    println!("   ❌ Invalid module format: {}", 
-             invalid_module_result.is_err());
-    
+    println!(
+        "   ❌ Invalid module format: {}",
+        invalid_module_result.is_err()
+    );
+
     // Script function (not implemented)
-    let script_result = TransactionBuilder::new()
-        .script(vec![1, 2, 3], vec![], vec![42u64]);
-    println!("   ❌ Unimplemented script function: {}", 
-             script_result.is_err());
-    
+    let script_result = TransactionBuilder::new().script(vec![1, 2, 3], vec![], vec![42u64]);
+    println!(
+        "   ❌ Unimplemented script function: {}",
+        script_result.is_err()
+    );
+
     println!("\n🎉 Transaction Builder Demo Complete!");
     println!("===============================================");
     println!("\n💡 Key takeaways:");
@@ -219,6 +231,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("   • All transactions can be signed with account.sign_message()");
     println!("   • Entry functions support various argument types automatically");
     println!("   • Comprehensive error handling for invalid inputs");
-    
+
     Ok(())
 }

@@ -1,5 +1,5 @@
 //! Error recovery mechanisms for Aptos SDK operations
-//! 
+//!
 //! This module provides comprehensive utilities for automatic error recovery, retry logic,
 //! fallback mechanisms, and graceful degradation of service quality. It implements
 //! industry-standard patterns like exponential backoff, circuit breakers, and jitter
@@ -58,7 +58,7 @@
 //! use aptos_rust_sdk::account::AccountError;
 //!
 //! let mut recovery = AccountRecovery::new(RetryConfig::default());
-//! 
+//!
 //! // Check if an error can be recovered from
 //! let error = AccountError::Validation { message: "Invalid key".to_string() };
 //! if recovery.can_recover(&error) {
@@ -83,8 +83,8 @@
 //! }
 //! ```
 
-use std::time::{Duration, SystemTime};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 use tokio::time::sleep;
 
 use crate::account::{AccountError, AccountResult};
@@ -122,7 +122,7 @@ impl RetryConfig {
             jitter: true,
         }
     }
-    
+
     pub fn aggressive() -> Self {
         Self {
             max_attempts: 10,
@@ -132,13 +132,13 @@ impl RetryConfig {
             jitter: false,
         }
     }
-    
+
     pub fn calculate_delay(&self, attempt: usize) -> Duration {
-        let base_delay = self.initial_delay.as_millis() as f64 
-            * self.backoff_multiplier.powi(attempt as i32);
-        
+        let base_delay =
+            self.initial_delay.as_millis() as f64 * self.backoff_multiplier.powi(attempt as i32);
+
         let delay = Duration::from_millis(base_delay.min(self.max_delay.as_millis() as f64) as u64);
-        
+
         if self.jitter {
             let jitter_ms = (delay.as_millis() as f64 * 0.1 * fastrand::f64()) as u64;
             delay + Duration::from_millis(jitter_ms)
@@ -194,18 +194,21 @@ impl CircuitBreaker {
             half_open_calls: 0,
         }
     }
-    
+
     pub fn state(&self) -> &CircuitState {
         &self.state
     }
-    
+
     pub fn can_execute(&mut self) -> bool {
         match self.state {
             CircuitState::Closed => true,
             CircuitState::Open => {
                 if let Some(last_failure) = self.last_failure_time {
-                    if SystemTime::now().duration_since(last_failure).unwrap_or_default() 
-                        >= self.config.recovery_timeout {
+                    if SystemTime::now()
+                        .duration_since(last_failure)
+                        .unwrap_or_default()
+                        >= self.config.recovery_timeout
+                    {
                         self.state = CircuitState::HalfOpen;
                         self.half_open_calls = 0;
                         true
@@ -216,12 +219,10 @@ impl CircuitBreaker {
                     false
                 }
             }
-            CircuitState::HalfOpen => {
-                self.half_open_calls < self.config.half_open_max_calls
-            }
+            CircuitState::HalfOpen => self.half_open_calls < self.config.half_open_max_calls,
         }
     }
-    
+
     pub fn record_success(&mut self) {
         match self.state {
             CircuitState::Closed => {
@@ -235,11 +236,11 @@ impl CircuitBreaker {
             CircuitState::Open => {}
         }
     }
-    
+
     pub fn record_failure(&mut self) {
         self.failure_count += 1;
         self.last_failure_time = Some(SystemTime::now());
-        
+
         match self.state {
             CircuitState::Closed => {
                 if self.failure_count >= self.config.failure_threshold {
@@ -258,10 +259,10 @@ impl CircuitBreaker {
 pub trait ErrorRecovery<T, E> {
     /// Attempt to recover from an error
     fn recover(&mut self, error: &E) -> impl std::future::Future<Output = Result<T, E>> + Send;
-    
+
     /// Check if recovery is possible for this error
     fn can_recover(&self, error: &E) -> bool;
-    
+
     /// Get recovery suggestions for the error
     fn recovery_suggestions(&self, error: &E) -> Vec<String>;
 }
@@ -279,14 +280,14 @@ impl RetryExecutor {
             circuit_breaker: None,
         }
     }
-    
+
     pub fn with_circuit_breaker(mut self, circuit_config: CircuitBreakerConfig) -> Self {
-        self.circuit_breaker = Some(Arc::new(tokio::sync::Mutex::new(
-            CircuitBreaker::new(circuit_config)
-        )));
+        self.circuit_breaker = Some(Arc::new(tokio::sync::Mutex::new(CircuitBreaker::new(
+            circuit_config,
+        ))));
         self
     }
-    
+
     /// Execute a function with retry logic
     pub async fn execute<T, E, F, Fut>(&self, mut operation: F) -> Result<T, E>
     where
@@ -295,7 +296,7 @@ impl RetryExecutor {
         E: Clone + std::fmt::Debug,
     {
         let mut last_error: Option<E> = None;
-        
+
         for attempt in 0..self.retry_config.max_attempts {
             // Check circuit breaker
             if let Some(circuit_breaker) = &self.circuit_breaker {
@@ -308,7 +309,7 @@ impl RetryExecutor {
                     }));
                 }
             }
-            
+
             match operation().await {
                 Ok(result) => {
                     if let Some(circuit_breaker) = &self.circuit_breaker {
@@ -322,9 +323,9 @@ impl RetryExecutor {
                         let mut breaker = circuit_breaker.lock().await;
                         breaker.record_failure();
                     }
-                    
+
                     last_error = Some(error.clone());
-                    
+
                     // Don't delay on the last attempt
                     if attempt < self.retry_config.max_attempts - 1 {
                         let delay = self.retry_config.calculate_delay(attempt);
@@ -333,7 +334,7 @@ impl RetryExecutor {
                 }
             }
         }
-        
+
         Err(last_error.unwrap())
     }
 }
@@ -350,8 +351,11 @@ impl AccountRecovery {
             retry_executor: RetryExecutor::new(retry_config),
         }
     }
-    
-    pub fn with_circuit_breaker(retry_config: RetryConfig, circuit_config: CircuitBreakerConfig) -> Self {
+
+    pub fn with_circuit_breaker(
+        retry_config: RetryConfig,
+        circuit_config: CircuitBreakerConfig,
+    ) -> Self {
         Self {
             retry_executor: RetryExecutor::new(retry_config).with_circuit_breaker(circuit_config),
         }
@@ -361,101 +365,104 @@ impl AccountRecovery {
 impl ErrorRecovery<(), AccountError> for AccountRecovery {
     async fn recover(&mut self, error: &AccountError) -> AccountResult<()> {
         match error {
-            AccountError::PrivateKey(crate::account::PrivateKeyError::GenerationFailed { reason }) => {
+            AccountError::PrivateKey(crate::account::PrivateKeyError::GenerationFailed {
+                reason,
+            }) => {
                 // Attempt to regenerate with different entropy source
                 Err(AccountError::PrivateKey(
                     crate::account::PrivateKeyError::GenerationFailed {
-                        reason: format!("Recovery attempted but failed: {}", reason)
-                    }
+                        reason: format!("Recovery attempted but failed: {}", reason),
+                    },
                 ))
             }
             AccountError::PrivateKey(_) => Err(error.clone()),
-            AccountError::Management(crate::account::AccountManagementError::OperationTimeout { address, operation }) => {
+            AccountError::Management(
+                crate::account::AccountManagementError::OperationTimeout { address, operation },
+            ) => {
                 // Suggest retry with longer timeout
                 Err(AccountError::Management(
                     crate::account::AccountManagementError::OperationTimeout {
                         address: *address,
                         operation: format!("Retried: {}", operation),
-                    }
+                    },
                 ))
             }
             AccountError::Management(_) => Err(error.clone()),
             _ => Err(error.clone()),
         }
     }
-    
+
     fn can_recover(&self, error: &AccountError) -> bool {
         match error {
             AccountError::PrivateKey(key_error) => {
-                matches!(key_error, crate::account::PrivateKeyError::GenerationFailed { .. })
+                matches!(
+                    key_error,
+                    crate::account::PrivateKeyError::GenerationFailed { .. }
+                )
             }
             AccountError::Management(mgmt_error) => {
-                matches!(mgmt_error, 
-                    crate::account::AccountManagementError::OperationTimeout { .. } |
-                    crate::account::AccountManagementError::InconsistentState { .. }
+                matches!(
+                    mgmt_error,
+                    crate::account::AccountManagementError::OperationTimeout { .. }
+                        | crate::account::AccountManagementError::InconsistentState { .. }
                 )
             }
             AccountError::Authentication(auth_error) => {
-                matches!(auth_error, 
-                    crate::account::AuthenticationError::Failed { .. } |
-                    crate::account::AuthenticationError::ChallengeFailed { .. }
+                matches!(
+                    auth_error,
+                    crate::account::AuthenticationError::Failed { .. }
+                        | crate::account::AuthenticationError::ChallengeFailed { .. }
                 )
             }
             _ => false,
         }
     }
-    
+
     fn recovery_suggestions(&self, error: &AccountError) -> Vec<String> {
         match error {
-            AccountError::PrivateKey(key_error) => {
-                match key_error {
-                    crate::account::PrivateKeyError::GenerationFailed { .. } => {
-                        vec![
-                            "Retry with a different entropy source".to_string(),
-                            "Check system randomness availability".to_string(),
-                            "Verify no interference with crypto libraries".to_string(),
-                        ]
-                    }
-                    crate::account::PrivateKeyError::WeakKey { .. } => {
-                        vec![
-                            "Generate a new private key".to_string(),
-                            "Check entropy source quality".to_string(),
-                        ]
-                    }
-                    _ => vec!["Check private key format and validity".to_string()],
+            AccountError::PrivateKey(key_error) => match key_error {
+                crate::account::PrivateKeyError::GenerationFailed { .. } => {
+                    vec![
+                        "Retry with a different entropy source".to_string(),
+                        "Check system randomness availability".to_string(),
+                        "Verify no interference with crypto libraries".to_string(),
+                    ]
                 }
-            }
-            AccountError::Management(mgmt_error) => {
-                match mgmt_error {
-                    crate::account::AccountManagementError::OperationTimeout { .. } => {
-                        vec![
-                            "Retry with longer timeout".to_string(),
-                            "Check network connectivity".to_string(),
-                            "Verify node responsiveness".to_string(),
-                        ]
-                    }
-                    crate::account::AccountManagementError::NotFound { .. } => {
-                        vec![
-                            "Verify account address is correct".to_string(),
-                            "Check if account exists on the correct network".to_string(),
-                            "Create account if it doesn't exist".to_string(),
-                        ]
-                    }
-                    _ => vec!["Review account management operation parameters".to_string()],
+                crate::account::PrivateKeyError::WeakKey { .. } => {
+                    vec![
+                        "Generate a new private key".to_string(),
+                        "Check entropy source quality".to_string(),
+                    ]
                 }
-            }
-            AccountError::Authentication(auth_error) => {
-                match auth_error {
-                    crate::account::AuthenticationError::Failed { .. } => {
-                        vec![
-                            "Verify authentication credentials".to_string(),
-                            "Check authentication key validity".to_string(),
-                            "Retry authentication process".to_string(),
-                        ]
-                    }
-                    _ => vec!["Review authentication parameters".to_string()],
+                _ => vec!["Check private key format and validity".to_string()],
+            },
+            AccountError::Management(mgmt_error) => match mgmt_error {
+                crate::account::AccountManagementError::OperationTimeout { .. } => {
+                    vec![
+                        "Retry with longer timeout".to_string(),
+                        "Check network connectivity".to_string(),
+                        "Verify node responsiveness".to_string(),
+                    ]
                 }
-            }
+                crate::account::AccountManagementError::NotFound { .. } => {
+                    vec![
+                        "Verify account address is correct".to_string(),
+                        "Check if account exists on the correct network".to_string(),
+                        "Create account if it doesn't exist".to_string(),
+                    ]
+                }
+                _ => vec!["Review account management operation parameters".to_string()],
+            },
+            AccountError::Authentication(auth_error) => match auth_error {
+                crate::account::AuthenticationError::Failed { .. } => {
+                    vec![
+                        "Verify authentication credentials".to_string(),
+                        "Check authentication key validity".to_string(),
+                        "Retry authentication process".to_string(),
+                    ]
+                }
+                _ => vec!["Review authentication parameters".to_string()],
+            },
             _ => vec!["Review operation parameters and retry".to_string()],
         }
     }
@@ -473,8 +480,11 @@ impl TransactionRecovery {
             retry_executor: RetryExecutor::new(retry_config),
         }
     }
-    
-    pub fn with_circuit_breaker(retry_config: RetryConfig, circuit_config: CircuitBreakerConfig) -> Self {
+
+    pub fn with_circuit_breaker(
+        retry_config: RetryConfig,
+        circuit_config: CircuitBreakerConfig,
+    ) -> Self {
         Self {
             retry_executor: RetryExecutor::new(retry_config).with_circuit_breaker(circuit_config),
         }
@@ -494,14 +504,18 @@ impl ErrorRecovery<(), TransactionError> for TransactionRecovery {
                         // Can retry after network recovery
                         Ok(())
                     }
-                    crate::transaction::TransactionSubmissionError::SequenceNumberTooOld { .. } => {
+                    crate::transaction::TransactionSubmissionError::SequenceNumberTooOld {
+                        ..
+                    } => {
                         // Need to fetch current sequence number and retry
                         Err(error.clone())
                     }
                     _ => Err(error.clone()),
                 }
             }
-            TransactionError::GasEstimation(crate::transaction::GasEstimationError::Timeout { .. }) => {
+            TransactionError::GasEstimation(crate::transaction::GasEstimationError::Timeout {
+                ..
+            }) => {
                 // Can retry with longer timeout
                 Ok(())
             }
@@ -509,67 +523,68 @@ impl ErrorRecovery<(), TransactionError> for TransactionRecovery {
             _ => Err(error.clone()),
         }
     }
-    
+
     fn can_recover(&self, error: &TransactionError) -> bool {
         match error {
             TransactionError::Submission(sub_error) => {
-                matches!(sub_error,
-                    crate::transaction::TransactionSubmissionError::Timeout { .. } |
-                    crate::transaction::TransactionSubmissionError::NetworkError { .. } |
-                    crate::transaction::TransactionSubmissionError::SequenceNumberTooOld { .. } |
-                    crate::transaction::TransactionSubmissionError::SequenceNumberTooNew { .. }
+                matches!(
+                    sub_error,
+                    crate::transaction::TransactionSubmissionError::Timeout { .. }
+                        | crate::transaction::TransactionSubmissionError::NetworkError { .. }
+                        | crate::transaction::TransactionSubmissionError::SequenceNumberTooOld { .. }
+                        | crate::transaction::TransactionSubmissionError::SequenceNumberTooNew { .. }
                 )
             }
             TransactionError::GasEstimation(gas_error) => {
-                matches!(gas_error,
-                    crate::transaction::GasEstimationError::Timeout { .. } |
-                    crate::transaction::GasEstimationError::EstimationFailed { .. }
+                matches!(
+                    gas_error,
+                    crate::transaction::GasEstimationError::Timeout { .. }
+                        | crate::transaction::GasEstimationError::EstimationFailed { .. }
                 )
             }
             TransactionError::Batch(batch_error) => {
-                matches!(batch_error,
-                    crate::transaction::BatchTransactionError::Timeout { .. } |
-                    crate::transaction::BatchTransactionError::PartialFailure { .. }
+                matches!(
+                    batch_error,
+                    crate::transaction::BatchTransactionError::Timeout { .. }
+                        | crate::transaction::BatchTransactionError::PartialFailure { .. }
                 )
             }
             _ => false,
         }
     }
-    
+
     fn recovery_suggestions(&self, error: &TransactionError) -> Vec<String> {
         match error {
-            TransactionError::Submission(sub_error) => {
-                match sub_error {
-                    crate::transaction::TransactionSubmissionError::InsufficientBalance { .. } => {
-                        vec![
-                            "Add more funds to the account".to_string(),
-                            "Reduce transaction amount".to_string(),
-                            "Check gas price settings".to_string(),
-                        ]
-                    }
-                    crate::transaction::TransactionSubmissionError::SequenceNumberTooOld { .. } => {
-                        vec![
-                            "Fetch current sequence number and retry".to_string(),
-                            "Check for pending transactions".to_string(),
-                        ]
-                    }
-                    crate::transaction::TransactionSubmissionError::GasLimitExceeded { .. } => {
-                        vec![
-                            "Increase max gas amount".to_string(),
-                            "Optimize transaction complexity".to_string(),
-                            "Split into multiple transactions".to_string(),
-                        ]
-                    }
-                    crate::transaction::TransactionSubmissionError::Timeout { .. } => {
-                        vec![
-                            "Retry with longer timeout".to_string(),
-                            "Check network status".to_string(),
-                            "Verify node responsiveness".to_string(),
-                        ]
-                    }
-                    _ => vec!["Review transaction parameters and retry".to_string()],
+            TransactionError::Submission(sub_error) => match sub_error {
+                crate::transaction::TransactionSubmissionError::InsufficientBalance { .. } => {
+                    vec![
+                        "Add more funds to the account".to_string(),
+                        "Reduce transaction amount".to_string(),
+                        "Check gas price settings".to_string(),
+                    ]
                 }
-            }
+                crate::transaction::TransactionSubmissionError::SequenceNumberTooOld { .. } => {
+                    vec![
+                        "Fetch current sequence number and retry".to_string(),
+                        "Check for pending transactions".to_string(),
+                    ]
+                }
+                crate::transaction::TransactionSubmissionError::GasLimitExceeded { .. } => {
+                    vec![
+                        "Increase max gas amount".to_string(),
+                        "Optimize transaction complexity".to_string(),
+                        "Split into multiple transactions".to_string(),
+                    ]
+                }
+                crate::transaction::TransactionSubmissionError::Timeout { .. } => {
+                    vec![
+                        "Retry with longer timeout".to_string(),
+                        "Check network status".to_string(),
+                        "Verify node responsiveness".to_string(),
+                    ]
+                }
+                _ => vec!["Review transaction parameters and retry".to_string()],
+            },
             TransactionError::Builder(_builder_error) => {
                 vec![
                     "Review transaction builder parameters".to_string(),
@@ -585,21 +600,24 @@ impl ErrorRecovery<(), TransactionError> for TransactionRecovery {
 
 #[cfg(test)]
 mod tests {
+    use aptos_rust_sdk_types::api_types::address::AccountAddress;
+    use std::str::FromStr;
+
     use super::*;
-    
+
     #[test]
     fn test_retry_config_delay_calculation() {
         let config = RetryConfig::default();
-        
+
         let delay1 = config.calculate_delay(0);
         let delay2 = config.calculate_delay(1);
         let delay3 = config.calculate_delay(2);
-        
+
         // Each delay should be larger than the previous (accounting for jitter)
         assert!(delay2.as_millis() >= delay1.as_millis());
         assert!(delay3.as_millis() >= delay2.as_millis());
     }
-    
+
     #[test]
     fn test_circuit_breaker_states() {
         let mut breaker = CircuitBreaker::new(CircuitBreakerConfig {
@@ -607,44 +625,41 @@ mod tests {
             recovery_timeout: Duration::from_millis(100),
             half_open_max_calls: 1,
         });
-        
+
         assert_eq!(breaker.state(), &CircuitState::Closed);
         assert!(breaker.can_execute());
-        
+
         // Record failures to open circuit
         breaker.record_failure();
         assert_eq!(breaker.state(), &CircuitState::Closed);
-        
+
         breaker.record_failure();
         assert_eq!(breaker.state(), &CircuitState::Open);
         assert!(!breaker.can_execute());
     }
-    
+
     #[test]
     fn test_account_recovery_suggestions() {
         let recovery = AccountRecovery::new(RetryConfig::default());
-        
-        let error = AccountError::PrivateKey(
-            crate::account::PrivateKeyError::GenerationFailed {
-                reason: "Test".to_string()
-            }
-        );
-        
+
+        let error = AccountError::PrivateKey(crate::account::PrivateKeyError::GenerationFailed {
+            reason: "Test".to_string(),
+        });
+
         let suggestions = recovery.recovery_suggestions(&error);
         assert!(!suggestions.is_empty());
         assert!(recovery.can_recover(&error));
     }
-    
+
     #[test]
     fn test_transaction_recovery_suggestions() {
         let recovery = TransactionRecovery::new(RetryConfig::default());
-        
-        let error = TransactionError::Submission(
-            crate::transaction::TransactionSubmissionError::Timeout {
-                duration_ms: 5000
-            }
-        );
-        
+
+        let error =
+            TransactionError::Submission(crate::transaction::TransactionSubmissionError::Timeout {
+                duration_ms: 5000,
+            });
+
         let suggestions = recovery.recovery_suggestions(&error);
         assert!(!suggestions.is_empty());
         assert!(recovery.can_recover(&error));
@@ -655,18 +670,18 @@ mod tests {
         let conservative = RetryConfig::conservative();
         let aggressive = RetryConfig::aggressive();
         let default = RetryConfig::default();
-        
+
         // Conservative should be more cautious
         assert!(conservative.max_attempts >= default.max_attempts);
         assert!(conservative.initial_delay >= default.initial_delay);
         assert!(conservative.backoff_multiplier <= default.backoff_multiplier);
-        
+
         // Aggressive should retry more quickly
         assert!(aggressive.max_attempts >= default.max_attempts);
         assert!(aggressive.initial_delay <= default.initial_delay);
         assert!(aggressive.max_delay <= default.max_delay);
     }
-    
+
     #[test]
     fn test_retry_config_delay_bounds() {
         let config = RetryConfig {
@@ -676,32 +691,32 @@ mod tests {
             backoff_multiplier: 2.0,
             jitter: false,
         };
-        
+
         // Early attempts should be within bounds
         let delay1 = config.calculate_delay(0);
         assert_eq!(delay1, Duration::from_millis(100));
-        
+
         // Later attempts should hit max delay
         let delay_high = config.calculate_delay(10);
         assert_eq!(delay_high, Duration::from_secs(1));
     }
-    
+
     #[test]
     fn test_retry_config_jitter() {
         let config_with_jitter = RetryConfig {
             jitter: true,
             ..RetryConfig::default()
         };
-        
+
         let config_without_jitter = RetryConfig {
             jitter: false,
             ..RetryConfig::default()
         };
-        
+
         // With jitter, delays should vary slightly
-        let delay1 = config_with_jitter.calculate_delay(0);
-        let delay2 = config_with_jitter.calculate_delay(0);
-        
+        let _delay1 = config_with_jitter.calculate_delay(0);
+        let _delay2 = config_with_jitter.calculate_delay(0);
+
         // Without jitter, delays should be consistent
         let delay3 = config_without_jitter.calculate_delay(0);
         let delay4 = config_without_jitter.calculate_delay(0);
@@ -711,7 +726,7 @@ mod tests {
     #[test]
     fn test_circuit_breaker_config_default() {
         let config = CircuitBreakerConfig::default();
-        
+
         assert_eq!(config.failure_threshold, 5);
         assert_eq!(config.recovery_timeout, Duration::from_secs(30));
         assert_eq!(config.half_open_max_calls, 3);
@@ -724,27 +739,27 @@ mod tests {
             recovery_timeout: Duration::from_millis(10), // Very short for testing
             half_open_max_calls: 2,
         });
-        
+
         // Start in closed state
         assert_eq!(breaker.state(), &CircuitState::Closed);
         assert!(breaker.can_execute());
-        
+
         // Record failures to open circuit
         breaker.record_failure();
         assert_eq!(breaker.state(), &CircuitState::Closed);
         assert!(breaker.can_execute());
-        
+
         breaker.record_failure();
         assert_eq!(breaker.state(), &CircuitState::Open);
         assert!(!breaker.can_execute());
-        
+
         // Wait for recovery timeout
         std::thread::sleep(Duration::from_millis(15));
-        
+
         // Should transition to half-open
         assert!(breaker.can_execute());
         assert_eq!(breaker.state(), &CircuitState::HalfOpen);
-        
+
         // Success in half-open should close circuit
         breaker.record_success();
         assert_eq!(breaker.state(), &CircuitState::Closed);
@@ -757,14 +772,14 @@ mod tests {
             recovery_timeout: Duration::from_millis(10),
             half_open_max_calls: 2,
         });
-        
+
         // Force open
         breaker.record_failure();
         assert_eq!(breaker.state(), &CircuitState::Open);
-        
+
         // Wait for recovery
         std::thread::sleep(Duration::from_millis(15));
-        
+
         // Should allow limited calls in half-open
         assert!(breaker.can_execute()); // Call 1
         assert!(breaker.can_execute()); // Call 2
@@ -778,15 +793,15 @@ mod tests {
             recovery_timeout: Duration::from_millis(10),
             half_open_max_calls: 3,
         });
-        
+
         // Force open
         breaker.record_failure();
         std::thread::sleep(Duration::from_millis(15));
-        
+
         // Move to half-open
         assert!(breaker.can_execute());
         assert_eq!(breaker.state(), &CircuitState::HalfOpen);
-        
+
         // Failure in half-open should reopen circuit
         breaker.record_failure();
         assert_eq!(breaker.state(), &CircuitState::Open);
@@ -796,27 +811,31 @@ mod tests {
     #[test]
     fn test_account_recovery_error_classification() {
         let recovery = AccountRecovery::new(RetryConfig::default());
-        
+
         // Test recoverable errors
         let recoverable_errors = vec![
             AccountError::PrivateKey(crate::account::PrivateKeyError::GenerationFailed {
-                reason: "Test".to_string()
+                reason: "Test".to_string(),
             }),
             AccountError::Management(crate::account::AccountManagementError::OperationTimeout {
-                address: "0x1".to_string(),
+                address: AccountAddress::from_str("0x1").unwrap_or(AccountAddress::ZERO),
                 operation: "test".to_string(),
             }),
             AccountError::Authentication(crate::account::AuthenticationError::Failed {
                 reason: "test".to_string(),
             }),
         ];
-        
+
         for error in recoverable_errors {
-            assert!(recovery.can_recover(&error), "Error should be recoverable: {:?}", error);
+            assert!(
+                recovery.can_recover(&error),
+                "Error should be recoverable: {:?}",
+                error
+            );
             let suggestions = recovery.recovery_suggestions(&error);
             assert!(!suggestions.is_empty(), "Should have recovery suggestions");
         }
-        
+
         // Test non-recoverable errors
         let non_recoverable = AccountError::Validation {
             message: "Invalid format".to_string(),
@@ -827,28 +846,34 @@ mod tests {
     #[test]
     fn test_transaction_recovery_error_classification() {
         let recovery = TransactionRecovery::new(RetryConfig::default());
-        
+
         // Test recoverable errors
         let recoverable_errors = vec![
             TransactionError::Submission(crate::transaction::TransactionSubmissionError::Timeout {
                 duration_ms: 5000,
             }),
-            TransactionError::Submission(crate::transaction::TransactionSubmissionError::NetworkError {
-                message: "Connection failed".to_string(),
-            }),
+            TransactionError::Submission(
+                crate::transaction::TransactionSubmissionError::NetworkError {
+                    reason: "Connection failed".to_string(),
+                },
+            ),
             TransactionError::GasEstimation(crate::transaction::GasEstimationError::Timeout {
                 duration_ms: 3000,
             }),
         ];
-        
+
         for error in recoverable_errors {
-            assert!(recovery.can_recover(&error), "Error should be recoverable: {:?}", error);
+            assert!(
+                recovery.can_recover(&error),
+                "Error should be recoverable: {:?}",
+                error
+            );
             let suggestions = recovery.recovery_suggestions(&error);
             assert!(!suggestions.is_empty(), "Should have recovery suggestions");
         }
-        
+
         // Test non-recoverable errors
-        let non_recoverable = TransactionError::Validation {
+        let non_recoverable = TransactionError::Processing {
             message: "Invalid transaction".to_string(),
         };
         assert!(!recovery.can_recover(&non_recoverable));
@@ -857,32 +882,28 @@ mod tests {
     #[test]
     fn test_account_recovery_suggestions_specificity() {
         let recovery = AccountRecovery::new(RetryConfig::default());
-        
+
         // Test specific suggestion for key generation failure
-        let key_error = AccountError::PrivateKey(
-            crate::account::PrivateKeyError::GenerationFailed {
-                reason: "Entropy issue".to_string()
-            }
-        );
+        let key_error =
+            AccountError::PrivateKey(crate::account::PrivateKeyError::GenerationFailed {
+                reason: "Entropy issue".to_string(),
+            });
         let suggestions = recovery.recovery_suggestions(&key_error);
         assert!(suggestions.iter().any(|s| s.contains("entropy")));
-        
+
         // Test specific suggestion for weak key
-        let weak_key_error = AccountError::PrivateKey(
-            crate::account::PrivateKeyError::WeakKey {
-                reason: "Low entropy".to_string()
-            }
-        );
+        let weak_key_error = AccountError::PrivateKey(crate::account::PrivateKeyError::WeakKey {
+            reason: "Low entropy".to_string(),
+        });
         let suggestions = recovery.recovery_suggestions(&weak_key_error);
         assert!(suggestions.iter().any(|s| s.contains("Generate a new")));
-        
+
         // Test specific suggestion for timeout
-        let timeout_error = AccountError::Management(
-            crate::account::AccountManagementError::OperationTimeout {
-                address: "0x1".to_string(),
+        let timeout_error =
+            AccountError::Management(crate::account::AccountManagementError::OperationTimeout {
+                address: AccountAddress::from_str("0x1").unwrap_or(AccountAddress::ZERO),
                 operation: "create".to_string(),
-            }
-        );
+            });
         let suggestions = recovery.recovery_suggestions(&timeout_error);
         assert!(suggestions.iter().any(|s| s.contains("timeout")));
     }
@@ -890,33 +911,35 @@ mod tests {
     #[test]
     fn test_transaction_recovery_suggestions_specificity() {
         let recovery = TransactionRecovery::new(RetryConfig::default());
-        
+
         // Test specific suggestion for insufficient balance
         let balance_error = TransactionError::Submission(
             crate::transaction::TransactionSubmissionError::InsufficientBalance {
                 required: 1000,
                 available: 500,
-            }
+            },
         );
         let suggestions = recovery.recovery_suggestions(&balance_error);
-        assert!(suggestions.iter().any(|s| s.contains("funds") || s.contains("balance")));
-        
+        assert!(suggestions
+            .iter()
+            .any(|s| s.contains("funds") || s.contains("balance")));
+
         // Test specific suggestion for sequence number issues
         let seq_error = TransactionError::Submission(
             crate::transaction::TransactionSubmissionError::SequenceNumberTooOld {
                 expected: 10,
-                provided: 5,
-            }
+                actual: 5,
+            },
         );
         let suggestions = recovery.recovery_suggestions(&seq_error);
         assert!(suggestions.iter().any(|s| s.contains("sequence")));
-        
+
         // Test specific suggestion for gas limit exceeded
         let gas_error = TransactionError::Submission(
             crate::transaction::TransactionSubmissionError::GasLimitExceeded {
                 limit: 1000,
-                required: 1500,
-            }
+                used: 1500,
+            },
         );
         let suggestions = recovery.recovery_suggestions(&gas_error);
         assert!(suggestions.iter().any(|s| s.contains("gas")));
@@ -931,25 +954,33 @@ mod tests {
             backoff_multiplier: 2.0,
             jitter: false,
         };
-        
+
         let executor = RetryExecutor::new(config);
-        
+
         // Test successful operation
         let result = executor.execute(|| async { Ok::<i32, &str>(42) }).await;
         assert_eq!(result.unwrap(), 42);
-        
+
         // Test operation that fails then succeeds
-        let mut attempt_count = 0;
-        let result = executor.execute(|| async {
-            attempt_count += 1;
-            if attempt_count < 3 {
-                Err("temporary failure")
-            } else {
-                Ok(100)
-            }
-        }).await;
+        let attempt_count = Arc::new(std::sync::Mutex::new(0));
+        let attempt_count_clone = attempt_count.clone();
+
+        let result = executor
+            .execute(move || {
+                let count = attempt_count_clone.clone();
+                async move {
+                    let mut count = count.lock().unwrap();
+                    *count += 1;
+                    if *count < 3 {
+                        Err("temporary failure")
+                    } else {
+                        Ok(100)
+                    }
+                }
+            })
+            .await;
         assert_eq!(result.unwrap(), 100);
-        assert_eq!(attempt_count, 3);
+        assert_eq!(*attempt_count.lock().unwrap(), 3);
     }
 
     #[tokio::test]
@@ -961,17 +992,19 @@ mod tests {
             backoff_multiplier: 2.0,
             jitter: false,
         };
-        
+
         let circuit_config = CircuitBreakerConfig {
             failure_threshold: 2,
             recovery_timeout: Duration::from_millis(50),
             half_open_max_calls: 2,
         };
-        
+
         let executor = RetryExecutor::new(retry_config).with_circuit_breaker(circuit_config);
-        
+
         // Test operation that always fails
-        let result = executor.execute(|| async { Err::<i32, &str>("always fails") }).await;
+        let result = executor
+            .execute(|| async { Err::<i32, &str>("always fails") })
+            .await;
         assert!(result.is_err());
     }
 
@@ -979,16 +1012,14 @@ mod tests {
     fn test_account_recovery_with_circuit_breaker() {
         let retry_config = RetryConfig::default();
         let circuit_config = CircuitBreakerConfig::default();
-        
+
         let recovery = AccountRecovery::with_circuit_breaker(retry_config, circuit_config);
-        
+
         // Basic functionality test
-        let error = AccountError::PrivateKey(
-            crate::account::PrivateKeyError::GenerationFailed {
-                reason: "Test".to_string()
-            }
-        );
-        
+        let error = AccountError::PrivateKey(crate::account::PrivateKeyError::GenerationFailed {
+            reason: "Test".to_string(),
+        });
+
         assert!(recovery.can_recover(&error));
     }
 
@@ -996,36 +1027,36 @@ mod tests {
     fn test_transaction_recovery_with_circuit_breaker() {
         let retry_config = RetryConfig::default();
         let circuit_config = CircuitBreakerConfig::default();
-        
+
         let recovery = TransactionRecovery::with_circuit_breaker(retry_config, circuit_config);
-        
+
         // Basic functionality test
-        let error = TransactionError::Submission(
-            crate::transaction::TransactionSubmissionError::Timeout {
-                duration_ms: 5000
-            }
-        );
-        
+        let error =
+            TransactionError::Submission(crate::transaction::TransactionSubmissionError::Timeout {
+                duration_ms: 5000,
+            });
+
         assert!(recovery.can_recover(&error));
     }
 
     #[tokio::test]
     async fn test_account_recovery_operation() {
         let mut recovery = AccountRecovery::new(RetryConfig::default());
-        
+
         // Test recovery attempt for timeout error
-        let timeout_error = AccountError::Management(
-            crate::account::AccountManagementError::OperationTimeout {
-                address: "0x1".to_string(),
+        let timeout_error =
+            AccountError::Management(crate::account::AccountManagementError::OperationTimeout {
+                address: AccountAddress::from_str("0x1").unwrap_or(AccountAddress::ZERO),
                 operation: "test".to_string(),
-            }
-        );
-        
+            });
+
         let result = recovery.recover(&timeout_error).await;
         // Recovery should modify the error to indicate retry was attempted
         assert!(result.is_err());
         if let Err(AccountError::Management(mgmt_error)) = result {
-            if let crate::account::AccountManagementError::OperationTimeout { operation, .. } = mgmt_error {
+            if let crate::account::AccountManagementError::OperationTimeout { operation, .. } =
+                mgmt_error
+            {
                 assert!(operation.contains("Retried"));
             }
         }
@@ -1034,23 +1065,22 @@ mod tests {
     #[tokio::test]
     async fn test_transaction_recovery_operation() {
         let mut recovery = TransactionRecovery::new(RetryConfig::default());
-        
+
         // Test recovery attempt for timeout error
-        let timeout_error = TransactionError::Submission(
-            crate::transaction::TransactionSubmissionError::Timeout {
-                duration_ms: 5000
-            }
-        );
-        
+        let timeout_error =
+            TransactionError::Submission(crate::transaction::TransactionSubmissionError::Timeout {
+                duration_ms: 5000,
+            });
+
         let result = recovery.recover(&timeout_error).await;
         // Timeout errors should be recoverable
         assert!(result.is_ok());
-        
+
         // Test recovery attempt for non-recoverable error
-        let validation_error = TransactionError::Validation {
+        let validation_error = TransactionError::Processing {
             message: "Invalid".to_string(),
         };
-        
+
         let result = recovery.recover(&validation_error).await;
         assert!(result.is_err());
     }
@@ -1059,27 +1089,25 @@ mod tests {
     fn test_error_recovery_trait_consistency() {
         let account_recovery = AccountRecovery::new(RetryConfig::default());
         let transaction_recovery = TransactionRecovery::new(RetryConfig::default());
-        
+
         // Both should implement ErrorRecovery trait
         // This is more of a compile-time check, but we can test basic consistency
-        
-        let account_error = AccountError::PrivateKey(
-            crate::account::PrivateKeyError::GenerationFailed {
-                reason: "Test".to_string()
-            }
-        );
-        
+
+        let account_error =
+            AccountError::PrivateKey(crate::account::PrivateKeyError::GenerationFailed {
+                reason: "Test".to_string(),
+            });
+
         if account_recovery.can_recover(&account_error) {
             let suggestions = account_recovery.recovery_suggestions(&account_error);
             assert!(!suggestions.is_empty());
         }
-        
-        let transaction_error = TransactionError::Submission(
-            crate::transaction::TransactionSubmissionError::Timeout {
-                duration_ms: 5000
-            }
-        );
-        
+
+        let transaction_error =
+            TransactionError::Submission(crate::transaction::TransactionSubmissionError::Timeout {
+                duration_ms: 5000,
+            });
+
         if transaction_recovery.can_recover(&transaction_error) {
             let suggestions = transaction_recovery.recovery_suggestions(&transaction_error);
             assert!(!suggestions.is_empty());
